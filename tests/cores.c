@@ -150,11 +150,11 @@ static void play(void)
     run(200);
     mark();
 
-    /* One voice per instrument used to leave the second core idle. */
+    /* Two instruments in the loop, including MOTH above bit 15 in the render mask. */
     static const uint8_t loop[] = {
         'H','1','L','P', 2,0,4,0, 128,1,0,0,
-        0,0,60,1,19,1,127,0, 0,0,67,1,55,2,127,0,
-        192,0,60,0,19,1,0,0, 192,0,67,0,55,2,0,0
+        0,0,60,1,19,1,127,0, 0,0,67,1,152,2,127,0,
+        192,0,60,0,19,1,0,0, 192,0,67,0,152,2,0,0
     };
     h1_init(44100);
     assert(h1_loop_load(loop, sizeof loop) == 0);

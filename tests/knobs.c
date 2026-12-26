@@ -58,9 +58,13 @@ static void set4(int a, int b, int c, int d)
     h1_control_set(H1_ENC_K4, d);
 }
 static int are(int a, int b, int c, int d) { return knob(0) == a && knob(1) == b && knob(2) == c && knob(3) == d; }
+static const uint8_t *factory(int i, int a)
+{
+    return insts[i] == &inst_moth ? moth_knobs[a] : insts[i]->def.knob0;
+}
 static int as_new(void)                          /* the algorithm in hand has the knobs its instrument starts with */
 {
-    const uint8_t *d = insts[h1_instrument()]->def.knob0;
+    const uint8_t *d = factory(h1_instrument(), h1_algorithm());
     return are(d[0], d[1], d[2], d[3]);
 }
 static void to(int inst, int algo)
@@ -258,9 +262,9 @@ int main(void)
             ok &= st.ip[i].algo == 0 && st.ink[i][0] == insts[i]->ink[0];
             for (a = 0; a < NALGO; a++)
                 for (k = 0; k < 4; k++)
-                    ok &= st.knob[i][a][k] == insts[i]->def.knob0[k];
+                    ok &= st.knob[i][a][k] == factory(i, a)[k];
         }
-        CHECK(ok, "TILT and PLUNK come up as new");
+        CHECK(ok, "TILT, PLUNK and MOTH come up as new");
         CHECK(h1_state_load(blob6 + 1, 1879u) != 0, "a version 6 state of the wrong size is refused");
 
         /* and version 8, the same fourteen with each step note's velocity and layer and the layers after */
@@ -279,8 +283,8 @@ int main(void)
               "with the fourteen's knobs and steps");
         ok = st.version == H1_VERSION;
         for (i = (int)H1_OLD_NINST; i < NINST; i++)
-            ok &= st.ip[i].algo == 0 && st.knob[i][3][2] == insts[i]->def.knob0[2];
-        CHECK(ok, "and TILT and PLUNK as new");
+            ok &= st.ip[i].algo == 0 && st.knob[i][3][2] == factory(i, 3)[2];
+        CHECK(ok, "and TILT, PLUNK and MOTH as new");
     }
 
     /* ---- hold SAVE: the algorithm, then the instrument, then everything ---- */

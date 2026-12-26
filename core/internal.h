@@ -9,7 +9,7 @@
 #define KS_LINES 8                  /* voices that can be a string at once (TWANG, BARD): a power of two */
 #define NSTEP 64                 /* the step sequencer's pattern, at most */
 #define NSNOTE 8                 /* notes a step holds, at most */
-#define NINST 16
+#define NINST 17
 #define NALGO 9                  /* algorithms an instrument may have: eight each, and LAVA a ninth (HOOVER) */
 #define NLAYER 16                /* recorded layers, each with its own settings */
 #define NLEV 2048                /* the loop's events, a note-on and a note-off a note, across every layer */
@@ -18,7 +18,7 @@
 #define SCOPE_N 512
 
 /* big zeroed buffers: the device puts them in its .pool RAM (fm1-base PLAT_POOL) */
-#ifdef H1_DEVICE
+#if defined(H1_DEVICE) && !defined(PLAT_HOST)
 #define H1_POOL __attribute__((section(".pool")))
 #else
 #define H1_POOL
@@ -79,16 +79,16 @@ typedef struct InstParams {
 #define IP_CUT 0
 
 #define H1_MAGIC 0x31483148u     /* "H1H1" */
-#define H1_VERSION 9u
-/* Version 9 has room for NSLOT instruments of NALGO algorithms, and says in ninst how many it was saved
- * with: the slots from there on are taken as new when it is loaded, so instruments can be added without a
- * new version. Versions 4, 5, 6 and 8 are of fourteen instruments of eight algorithms (H1Old, below: only
+#define H1_VERSION 10u
+/* Version 10 adds a seventeenth slot. Version 9 had sixteen slots of nine algorithms each. Both
+ * store the instrument count in ninst. Later instruments start with their factory settings.
+ * Versions 4, 5, 6 and 8 are of fourteen instruments of eight algorithms (H1Old, below: only
  * its offsets are used), their parts packed in bits (PART_V8); 7 was never released. Version 8 is H1Old
  * and no more. Version 6 is it up to the steps' velocities: those, the steps' layers and the layers came
  * with version 8. Versions 4 and 5 are the same up to steps: there a step held four notes, not eight
  * (steps[NSTEP][4], then in version 5 step_part[NSTEP][4]), and there was no knob table: an instrument's
  * algorithms shared InstParams.knob0. h1_state_load reads all of them. */
-#define NSLOT 16                 /* instruments the saved state has room for */
+#define NSLOT 17                 /* instruments the saved state has room for */
 #define H1_OLD_NINST 14u
 #define H1_OLD_NALGO 8u
 #define H1_OLD_SNOTE 4u
@@ -141,6 +141,18 @@ typedef struct H1Old {           /* what versions 4 to 8 saved: only its offsets
     Layer layer[NLAYER];
 } H1Old;
 
+/* Version 9 on flash. Only byte offsets and lengths are used, including for unaligned input. */
+typedef struct H1V9 {
+    uint32_t magic;
+    uint8_t version, inst, octave, hud, keys[4], glo[4], seq[8];
+    InstParams ip[16];
+    uint8_t ink[16][3], ninst, rsv[4];
+    uint8_t steps[NSTEP][NSNOTE], step_part[NSTEP][NSNOTE];
+    uint8_t knob[16][NALGO][4];
+    uint8_t step_vel[NSTEP][NSNOTE], step_lay[NSTEP][NSNOTE];
+    Layer layer[NLAYER];
+} H1V9;
+
 typedef struct H1State {
     uint32_t magic;
     uint8_t version;
@@ -172,7 +184,7 @@ void knobs_default(int inst, int algo);          /* h1.c: one algorithm's knobs 
 
 /* A part: an instrument and one of its algorithms, in a byte. What a recorded note remembers, so that
  * with LAYERS on it goes on sounding as it was played when another instrument is in hand. Counted from
- * 1 (0 is none): 1 + inst * NALGO + algo, so sixteen instruments of nine fit. Until version 9 (and in a
+ * 1 (0 is none): 1 + inst * NALGO + algo, so seventeen instruments of nine fit. Until version 9 (and in a
  * loop saved as version 1) it was 0x80 | inst << 3 | algo: PART_V8 reads that. */
 #define PART(inst, algo) ((uint8_t)(1u + (uint32_t)(inst) * NALGO + ((uint32_t)(algo) < NALGO ? (uint32_t)(algo) : 0u)))
 #define PART_SOME(p) ((uint32_t)(p) - 1u < (uint32_t)(NINST * NALGO))
@@ -247,7 +259,8 @@ typedef struct InstDef {
 } InstDef;
 
 extern const InstDef inst_pip, inst_bonk, inst_urchin, inst_twang, inst_lava, inst_knot, inst_ink, inst_tide, inst_haunt,
-                     inst_bard, inst_turbo, inst_orbit, inst_cozy, inst_koi, inst_tilt, inst_plunk;
+                     inst_bard, inst_turbo, inst_orbit, inst_cozy, inst_koi, inst_tilt, inst_plunk, inst_moth;
+extern const uint8_t moth_knobs[NALGO][4];
 extern const InstDef *const insts[NINST];
 /* how many algorithms an instrument has: eight, or nine where it names a ninth */
 #define NALGOS(i) (insts[i]->algo[NALGO - 1] ? NALGO : NALGO - 1)
@@ -259,7 +272,7 @@ enum { PG_HOME, PG_FX, PG_KEYS, PG_ENV, PG_LFO, PG_GLO, PG_ARP, PG_SEQ, PG_MIDI,
 #define PG_BUTTONS PG_MIDI       /* the pages from here on have no button: SELECT goes on to them from SEQ */
 
 /* The MIDI and SETUP pages' settings (0.3.1): each 0 as it was before them. Saved packed in H1State.rsv, so
- * the state stays version 9 and a 0.3.0 reads it (and leaves them off). */
+ * the version 9 layout could carry these without moving later fields. */
 enum { OPT_CHAN, OPT_BEND, OPT_WHEEL, OPT_PEDAL, OPT_ANIM, OPT_EGGS, OPT_SCREEN, OPT_LEDS,
        OPT_FX, OPT_MAXVOL, OPT_KEYVEL, OPT_TRANS, NOPT };   /* (0.4.0: the PLAY page, from OPT_FX; LEDS 2 = SCALE) */
 #define TRANS_MID 12             /* OPT_TRANS: semitones + 12 (12: none) */

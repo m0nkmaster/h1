@@ -16,7 +16,7 @@ uint32_t eng_rng = 0x2F6E2B1u;
 
 const InstDef *const insts[NINST] = {&inst_cozy, &inst_orbit, &inst_koi, &inst_haunt, &inst_tide,
                                      &inst_pip, &inst_bonk, &inst_urchin, &inst_twang, &inst_lava,
-                                     &inst_knot, &inst_ink, &inst_bard, &inst_turbo, &inst_tilt, &inst_plunk};
+                                     &inst_knot, &inst_ink, &inst_bard, &inst_turbo, &inst_tilt, &inst_plunk, &inst_moth};
 
 /* Each algorithm against the rest, so that turning the encoder through the instruments is not a ride on
  * the volume: measured on the same phrase played on every one of them (the order is insts[]'s). */
@@ -37,6 +37,7 @@ static const f32 algo_gain[NINST][NALGO] = {           /* (0: an algorithm the i
     /* TURBO  */ {1.189f, 1.000f, 1.000f, 1.189f, 1.585f, 1.000f, 1.259f, 1.000f, 0.000f},
     /* TILT   */ {0.750f, 0.668f, 0.750f, 0.750f, 1.059f, 1.000f, 1.189f, 0.447f, 0.000f},
     /* PLUNK  */ {1.000f, 1.189f, 1.000f, 1.122f, 1.000f, 0.891f, 1.334f, 1.122f, 0.000f},
+    /* MOTH   */ {1, 1, 1, 1, 1, 1, 1, 1, 0},
 };
 
 static f32 SR = 44100.0f, ISR = 1.0f / 44100.0f;
@@ -2053,9 +2054,10 @@ typedef struct {
 static InstJob jobs[NINST];
 static f32 job_kg, job_dt;
 static int job_live;
+typedef char instrument_masks_fit[NINST <= 32 ? 1 : -1];
 static uint32_t core_voices[2], core_insts[2], core_mix[2];     /* what each core does: voices; whole instruments; mixes */
 /* What a voice costs, against the others (host timings, an average over the algorithms): only the split uses it */
-static const uint8_t COST[NINST] = {6, 9, 8, 10, 9, 5, 13, 10, 11, 11, 9, 8, 11, 9, 17, 7};
+static const uint8_t COST[NINST] = {6, 9, 8, 10, 9, 5, 13, 10, 11, 11, 9, 8, 11, 9, 17, 7, 6};
 
 static void part_job(int inst, int key)
 {

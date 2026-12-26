@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Renders h1's card picture for The Firmware Hub: every instrument's screen in one 4 x 4 grid.
+"""Renders h1's card picture for The Firmware Hub: every instrument's screen in a square grid.
 
     python3 tools/hub_card.py      # builds build/h1host first, writes docs/img/hub-card.webp
 
-Each tile is the host renderer's 240 x 240 frame at 1:1, taken mid-phrase while a short tune
-plays, so the pictures are the real firmware. With fewer than sixteen instruments the spare
-cells at the end hold the name. The Hub wants a square of 240 to 1024 px, 300 KB at most
+Each tile is the host renderer's 240 x 240 frame, taken mid-phrase while a short tune
+plays, so the pictures are the real firmware. The Hub wants a square of 240 to 1024 px, 300 KB at most
 (fmhub.json's "image"); lossless WebP keeps every pixel and stays well under that.
 Needs Pillow and the Inter Display Black font for the name.
 """
+from math import isqrt
 import os
 import subprocess
 import sys
@@ -40,19 +40,21 @@ def shot(tmp, i, name):
     return Image.open(os.path.join(tmp, name.lower() + ".ppm")).convert("RGB")
 
 
-def cell(i):
-    return MARGIN + (i % 4) * (TILE + GAP), MARGIN + (i // 4) * (TILE + GAP)
+def cell(i, columns, tile):
+    return MARGIN + (i % columns) * (tile + GAP), MARGIN + (i // columns) * (tile + GAP)
 
 
 def main():
     subprocess.run([os.path.join(g.ROOT, "tools", "build_host.sh")], check=True, stdout=subprocess.DEVNULL)
-    names = g.instruments()[:16]
+    names = g.instruments()
+    columns = max(4, isqrt(len(names) - 1) + 1)
+    tile = (SIZE - 2 * MARGIN - (columns - 1) * GAP) // columns
     card = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     with tempfile.TemporaryDirectory() as tmp:
         for i, name in enumerate(names):
-            card.paste(shot(tmp, i, name), cell(i))
+            card.paste(shot(tmp, i, name).resize((tile, tile), Image.Resampling.LANCZOS), cell(i, columns, tile))
     if len(names) < 16:
-        x, y = cell(len(names))
+        x, y = cell(len(names), columns, tile)
         w = (16 - len(names)) * (TILE + GAP) - GAP
         draw = ImageDraw.Draw(card)
         font = ImageFont.truetype(FONT, 190)

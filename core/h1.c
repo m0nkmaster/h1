@@ -7,7 +7,7 @@ void knobs_default(int inst, int algo)
     for (a = 0; a < NALGO; a++)
         if (algo < 0 || a == algo)
             for (k = 0; k < 4; k++)
-                KNOBS(inst, a)[k] = insts[inst]->def.knob0[k];
+                KNOBS(inst, a)[k] = insts[inst] == &inst_moth ? moth_knobs[a][k] : insts[inst]->def.knob0[k];
 }
 
 static void inst_default(int i)
@@ -102,7 +102,7 @@ const void *h1_state(uint32_t *size)
 }
 
 /* Take a saved blob. Call it right after h1_init, before the audio starts. Anything that does not
- * look like a state of this version or of one it can read (4, 5, 6 and 8) is refused, and every value is clamped to
+ * look like a state of this version or of one it can read (4, 5, 6, 8 and 9) is refused, and every value is clamped to
  * its range.
  *
  * The blob is bytes at any address: it is copied out a byte at a time and nothing is read from it as
@@ -112,11 +112,12 @@ typedef char v4_is_664_bytes[H1_VERSION_4_SIZE == 664u ? 1 : -1];   /* what the 
 typedef char v5_is_920_bytes[H1_VERSION_5_SIZE == 920u ? 1 : -1];   /* must not move with the layout */
 typedef char v6_is_1880_bytes[H1_VERSION_6_SIZE == 1880u ? 1 : -1];
 typedef char v8_is_3160_bytes[H1_VERSION_8_SIZE == 3160u ? 1 : -1];
-typedef char v9_is_3344_bytes[sizeof(H1State) == 3344u ? 1 : -1];
+typedef char v9_is_3344_bytes[sizeof(H1V9) == 3344u ? 1 : -1];
+typedef char v10_is_3404_bytes[sizeof(H1State) == 3404u ? 1 : -1];
 typedef char old_head_is_the_same[offsetof(H1Old, ip) == offsetof(H1State, ip) ? 1 : -1];
 typedef char the_slots_hold_the_instruments[NINST <= NSLOT && NSLOT * NALGO < 255 ? 1 : -1];
 typedef char meta_holds_the_layers[H1_META_N == 6 + 3 * NLAYER ? 1 : -1];
-typedef char v9_fits_a_store_object[sizeof(H1State) <= 3840u ? 1 : -1];
+typedef char state_fits_a_store_object[sizeof(H1State) <= 3840u ? 1 : -1];
 static void bytes(void *to, const uint8_t *from, uint32_t n)
 {
     uint8_t *d = (uint8_t *)to;
@@ -173,8 +174,8 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     int i, j, pg, a, had;
     if (!blob)
         return -1;
-    was = size == sizeof st ? H1_VERSION : size == H1_VERSION_8_SIZE ? 8u : size == H1_VERSION_6_SIZE ? 6u
-        : size == H1_VERSION_5_SIZE ? 5u : size == H1_VERSION_4_SIZE ? 4u : 0u;
+    was = size == sizeof st ? H1_VERSION : size == sizeof(H1V9) ? 9u : size == H1_VERSION_8_SIZE ? 8u
+        : size == H1_VERSION_6_SIZE ? 6u : size == H1_VERSION_5_SIZE ? 5u : size == H1_VERSION_4_SIZE ? 4u : 0u;
     if (!was)
         return -1;
     for (n = 0; n < 4u; n++)
@@ -184,6 +185,20 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     if (was == H1_VERSION) {
         bytes(d, b, (uint32_t)sizeof st);
         had = st.ninst < NINST ? st.ninst : NINST;
+    } else if (was == 9u) {
+        bytes(d, b, offsetof(H1V9, ip));
+#define LOAD_V9(field) bytes(&st.field, b + offsetof(H1V9, field), sizeof(((H1V9 *)0)->field))
+        LOAD_V9(ip);
+        LOAD_V9(ink);
+        LOAD_V9(rsv);
+        LOAD_V9(steps);
+        LOAD_V9(step_part);
+        LOAD_V9(knob);
+        LOAD_V9(step_vel);
+        LOAD_V9(step_lay);
+        LOAD_V9(layer);
+#undef LOAD_V9
+        had = imin(b[offsetof(H1V9, ninst)], 16);
     } else {
         /* An older state, of fourteen instruments of eight algorithms: each of its tables goes to the start
          * of this one's, and its parts are counted now. Before version 8 a step's notes have no velocity
