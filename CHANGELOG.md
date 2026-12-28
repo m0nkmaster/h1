@@ -14,6 +14,9 @@
 - Twelve voices instead of eight. TWANG and BARD share eight of them. When the sound needs more time than there is,
   fewer sound at once, as before.
 - With every voice in use, a new note takes over the quietest note that was let go, not the oldest.
+- A note that takes over a sounding one no longer clicks when the two sit at different places in the stereo picture.
+- BONK SLAM's hits no longer clip by themselves: PUNCH is how hard they land, and only DIRT drives them.
+- MOTH is half as loud, level with the others: one note already ran into the output's soft clip.
 - A drum or a plucked string that has died away gives its voice back, even while its key is down (the key's light
   goes out with it).
 - The sound is made a block ahead, so a short peak (the start of a chord) no longer crackles. Keys answer 5.8 ms

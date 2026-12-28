@@ -290,7 +290,7 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
 {
     Voice *v = 0;
     const Blk *b;
-    f32 was;
+    f32 was[2];
     int i, j, g, lines, inst = PART_INST(part);
     if (note < 0 || note > 127)
         return;
@@ -312,7 +312,8 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
     /* Taken over while it still sounds: what it was last putting out is kept, and the new note starts from
      * there and lets go of the difference over a millisecond or two (the mix, in block()). Without that a
      * stolen voice jumps, and a fast run on all the voices crackles. */
-    was = v->stage ? v->last : 0.0f;
+    for (i = 0; i < 2; i++)                      /* (a side each: the new note may sit somewhere else) */
+        was[i] = v->stage ? v->last[i] : 0.0f;
     if (v->part && PART_INST(v->part) != inst) {
         uint32_t serial = v->serial;
         uint8_t idx = v->idx, line = v->line, *p = (uint8_t *)v;
@@ -327,8 +328,9 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
         line_take(v);
     v->loud = 1.0f;
     v->quiet = 0;
-    v->last = was;
-    v->declick = was != 0.0f;
+    v->last[0] = was[0];
+    v->last[1] = was[1];
+    v->declick = was[0] != 0.0f || was[1] != 0.0f;
     v->part = (uint8_t)part;
     v->seq = (uint8_t)seq;
     v->lay = (uint8_t)lay;
@@ -1904,7 +1906,7 @@ static RENDER_RAM void mix_voices(uint32_t group, f32 *bl, f32 *br, const Mod *m
     for (i = 0; i < NVOICE; i++) {
         Voice *v = &voices[i];
         const f32 *tmp = vt[i];
-        f32 e0, e1, g, gl, gr, de, pan, pl, pr, s = 0.0f, tail, vk, y, pk = 0.0f;
+        f32 e0, e1, g, gl, gr, de, pan, pl, pr, s = 0.0f, tl, tr, vk, y, pk = 0.0f;
         if (!(group >> i & 1u))
             continue;
         e0 = v->env_prev;
@@ -1925,7 +1927,8 @@ static RENDER_RAM void mix_voices(uint32_t group, f32 *bl, f32 *br, const Mod *m
                 f32 q = v->vlp[0] + (s0 - v->vlp[0]) * vk;
                 s0 = v->vlp[1] + (q - v->vlp[1]) * vk;
             }
-            v->tail = v->last - s0 * g;
+            v->tail[0] = v->last[0] - s0 * gl;
+            v->tail[1] = v->last[1] - s0 * gr;
             v->declick = 0;
         }
         for (n = 0; n < CTRL; n += 4) {          /* how loud it is: every fourth sample will do */
@@ -1937,8 +1940,9 @@ static RENDER_RAM void mix_voices(uint32_t group, f32 *bl, f32 *br, const Mod *m
         pk *= g < 0.0f ? -g : g;
         v->loud *= 0.97f;                        /* (24 ms: past the bottom of the lowest note's wave) */
         v->loud = pk > v->loud ? pk : v->loud;
-        tail = v->tail;
-        if (vk >= 1.0f && tail == 0.0f)
+        tl = v->tail[0];
+        tr = v->tail[1];
+        if (vk >= 1.0f && tl == 0.0f && tr == 0.0f)
             for (n = 0; n < CTRL; n++) {
                 s = tmp[n] * e0;
                 e0 += de;
@@ -1955,21 +1959,25 @@ static RENDER_RAM void mix_voices(uint32_t group, f32 *bl, f32 *br, const Mod *m
                     lp2 += (lp - lp2) * vk;
                     s = lp2;
                 }
-                y = tail;
-                tail *= 0.985f;          /* (about 1.5 ms) */
-                bl[n] += s * gl + y * pl;
-                br[n] += s * gr + y * pr;
+                bl[n] += s * gl + tl;
+                br[n] += s * gr + tr;
+                tl *= 0.985f;            /* (about 1.5 ms) */
+                tr *= 0.985f;
             }
             v->vlp[0] = lp;
             v->vlp[1] = lp2;
-            if (tail > -1.0e-6f && tail < 1.0e-6f)
-                tail = 0.0f;
-            v->tail = tail;
+            if (tl > -1.0e-6f && tl < 1.0e-6f)
+                tl = 0.0f;
+            if (tr > -1.0e-6f && tr < 1.0e-6f)
+                tr = 0.0f;
+            v->tail[0] = tl;
+            v->tail[1] = tr;
         }
-        v->last = s * g + tail;
+        v->last[0] = s * gl + tl;
+        v->last[1] = s * gr + tr;
         if (v->stage == 4 && v->env <= 0.0f) {
             v->stage = 0;
-            v->last = v->tail = v->vlp[0] = v->vlp[1] = 0.0f;
+            v->last[0] = v->last[1] = v->tail[0] = v->tail[1] = v->vlp[0] = v->vlp[1] = 0.0f;
         }
     }
 }
@@ -2111,7 +2119,7 @@ static void voices_done(int inst, uint32_t mask)
         Voice *v = &voices[i];
         if ((mask >> i & 1u) && v->quiet >= QUIET_N && (dies || v->stage == 4) && !(d == &inst_tilt && v->s[6] > 0.04f)) {
             v->stage = 0;
-            v->last = v->tail = v->vlp[0] = v->vlp[1] = 0.0f;
+            v->last[0] = v->last[1] = v->tail[0] = v->tail[1] = v->vlp[0] = v->vlp[1] = 0.0f;
         }
     }
 }

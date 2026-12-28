@@ -66,7 +66,7 @@ static const Kit KITS[NALGO] = {                 /* (SLAM has none: slam_render)
 
 #define SLAM 8
 static const struct { uint8_t zone, level; int8_t semis; } SLAMS[NDRUM] = {      /* (level in percent) */
-    {SL_KICK, 250, 0}, {SL_STICK, 115, 0}, {SL_SNARE, 200, 0}, {SL_CLAP, 200, 0}, {SL_TOM, 145, -7}, {SL_TOM, 145, 0},
+    {SL_KICK, 250, 0}, {SL_STICK, 100, 0}, {SL_SNARE, 200, 0}, {SL_CLAP, 200, 0}, {SL_TOM, 145, -7}, {SL_TOM, 145, 0},
     {SL_HAT, 70, 0}, {SL_TOM, 145, 5}, {SL_CABASA, 250, 0}, {SL_COWBELL, 140, 0}, {SL_OPEN, 100, 0}, {SL_CRASH, 110, 0},
 };
 
@@ -128,8 +128,8 @@ static void slam_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 semis = (f32)SLAMS[type].semis + K.tune + oct * 5.0f + b->bend;
     uint32_t inc = hit_inc(z, exp2fx(clampf(semis * (1.0f / 12.0f), -4.0f, 3.0f)), b->isr);
     f32 ke = 1.0f - onepole_k(maxf(z->tau * K.dec, 0.004f), b->sr), kp = 1.0f - onepole_k(0.012f, b->sr);
-    f32 env = v->s[4], pe = v->s[5], gain = z->gain * (f32)SLAMS[type].level * 0.01f;
-    f32 drive = 1.0f + K.punch + 3.0f * K.dirt, norm = 1.0f / (0.55f + 0.45f * drive), grit = 0.3f * K.dirt * K.dirt;
+    f32 env = v->s[4], pe = v->s[5], gain = z->gain * (f32)SLAMS[type].level * 0.005f;   /* (half: a hit stays under the clip) */
+    f32 drive = 1.0f + 3.0f * K.dirt, norm = 1.45f / (0.55f + 0.45f * drive), grit = 0.3f * K.dirt * K.dirt;
     f32 crush = minf(0.8f * K.dirt * K.dirt, 0.95f), hold = v->s[12], hc = v->s[13], hstep = 1.0f - crush * 0.93f;
     HitR h;
     if (type == OHAT && v->u[2] != hat_gen)      /* a closed hat chokes the open one */

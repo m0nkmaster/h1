@@ -58,8 +58,8 @@ typedef struct Voice {
     uint32_t q[4];
     SmpR r[2];
     f32 vamp, vk, vlp[2];        /* velocity: the gain, the low-pass's coefficient (1: open) and its two poles */
-    f32 last, tail;              /* the last sample it put in the mix (gain in, before the pan), and what is
-                                  * left of a jump when it was taken over, dying away */
+    f32 last[2], tail[2];        /* left and right: the last sample it put in the mix, and what is left of a jump
+                                  * when it was taken over, dying away */
 } Voice;
 
 /* ---- saved parameters ----------------------------------------------------------------- */

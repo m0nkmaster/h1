@@ -61,6 +61,26 @@ int main(void)
     voice_on(82, 127);
     CHECK(!of(40) && of(41), "all held: the oldest");
 
+    /* ---- taken over by a note that sits elsewhere: neither side jumps ---- */
+    for (k = 0; k < 40; k++) {
+        static f32 l[2][CTRL], r[2][CTRL];
+        Mod m = {0};
+        Voice *v = &voices[0];
+        on(4, 0);
+        for (i = 0; i < CTRL; i++)
+            vt[0][i] = 0.5f;
+        voice_on(36, 127);
+        v->env = v->env_prev = 1.0f;
+        for (i = 0; i < CTRL; i++)
+            l[0][i] = r[0][i] = l[1][i] = r[1][i] = 0.0f;
+        mix_voices(1, l[0], r[0], &m, 1.0f, 1.0f);
+        voice_on_part(36, live_part(), 0, 0, 127);
+        v->pan = (f32)k / 20.0f - 1.0f;
+        v->env = v->env_prev = 0.0f;
+        mix_voices(1, l[1], r[1], &m, 1.0f, 1.0f);
+        CHECK(absf(l[1][0] - l[0][CTRL - 1]) < 0.001f && absf(r[1][0] - r[0][CTRL - 1]) < 0.001f, "taken over without a jump");
+    }
+
     /* ---- the string lines ---- */
     for (k = 0; k < 2; k++) {
         on(k ? 12 : 8, 0);                       /* BARD, TWANG */

@@ -330,5 +330,5 @@ const InstDef inst_moth = {
     {"MORPH","BRIGHT","FLUTTER","WIDTH"},
     {"SILK","COCOON","LUNA","GLASS","EMBER","HALO","DUST","DUSK"},
     {{44,58,24,68}, 0, {26,48,82,46}, {0,38,0,0}, {0,3,14,55}, {0,3,1,60}, {0,0,0}},
-    .59f, moth_block, moth_note, moth_render, 0, moth_draw
+    .3f, moth_block, moth_note, moth_render, 0, moth_draw
 };

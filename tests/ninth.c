@@ -177,6 +177,7 @@ int main(void)
         go(100);
         h1_key(KEY_C + i, 0);
         CHECK(peak > 200000, "every drum of SLAM is heard");
+        CHECK(peak < 3774873, "and stays under the output's soft clip (half of full scale)");
     }
     CHECK(open_hat(1) < 0.1 * open_hat(0), "SLAM's closed hat stops the open one");
 

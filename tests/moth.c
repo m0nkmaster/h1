@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void state(void)
@@ -108,7 +109,20 @@ static void audio(void)
             if (k == 3) assert(left == 0 && fabs(right) > .3);
         }
     }
-    int32_t lr[512];
+    int32_t lr[512], peak = 0;
+    for (a = 0; a < 8; a++) {                    /* one note stays under the output's soft clip (half of full scale) */
+        h1_init(44100);
+        h1_control_set(H1_ENC_PRESET, 16);
+        for (i = 0; i < 10; i++) h1_render(lr, 256);
+        h1_control_set(H1_ENC_ALGO, a);
+        h1_key(7, 1);
+        for (i = 0; i < 700; i++) {
+            h1_render(lr, 256);
+            for (k = 0; k < 512; k++) if (abs(lr[k]) > peak) peak = abs(lr[k]);
+        }
+        h1_key(7, 0);
+        assert(peak > 100000 && peak < 3774873);
+    }
     h1_init(44100);
     h1_control_set(H1_ENC_PRESET, 16);
     for (i = 0; i < 10; i++) h1_render(lr, 256);
