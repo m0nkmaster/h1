@@ -33,7 +33,7 @@ static void state(void)
     }
     assert(st.steps[63][7] == 61 && st.step_part[63][7] == 143);
     assert(st.step_vel[63][7] == 82 && st.step_lay[63][7] == 16 && st.layer[15].part == 143);
-    assert(st.knob[16][0][0] == 44 && st.knob[16][7][0] == 68);
+    for (i = 0; i < 8; i++) assert(!memcmp(st.knob[16][i], inst_moth.def.knob0, 4));
     h1_control_set(H1_ENC_PRESET, 16);
     h1_control_set(H1_ENC_ALGO, 7);
     h1_control_set(H1_ENC_K1, 84);
@@ -63,7 +63,7 @@ static float dry(int algo, int knob, float value, float *out)
     b.algo = algo;
     b.sr = 44100;
     b.isr = 1 / b.sr;
-    for (i = 0; i < 4; i++) b.k[i] = .01f * moth_knobs[algo][i];
+    for (i = 0; i < 4; i++) b.k[i] = .01f * inst_moth.def.knob0[i];
     if (knob >= 0) b.k[knob] = value;
     v.pitch = 64;
     v.r1 = .75f;
@@ -88,6 +88,13 @@ static void audio(void)
             energy += x[i]*x[i];
         }
         assert(energy / SAMPLES > .01);
+        /* Same note, phase and knobs. Only the algorithm changes. */
+        for (int prev = 0; prev < a; prev++) {
+            double diff = 0;
+            dry(prev, -1, 0, y);
+            for (i = 0; i < SAMPLES; i++) diff += fabs(x[i]-y[i]);
+            assert(diff / SAMPLES > .02);
+        }
         for (k = 0; k < 4; k++) {
             float left = dry(a, k, 0, x), right = dry(a, k, 1, y);
             double diff = 0, low = 0, high = 0;
@@ -147,6 +154,25 @@ int main(void)
     h1_init(44100);
     state();
     audio();
+    Vis scene = {0};
+    uint8_t still[FB_W * FB_H];
+    scene.fresh = 1;
+    g_clear();
+    inst_moth.draw(&scene);
+    memcpy(still, g_fb, sizeof still);
+    for (int k = 0; k < 4; k++) {
+        scene.k[k] = 1;
+        g_clear();
+        inst_moth.draw(&scene);
+        assert(memcmp(still, g_fb, sizeof still) != 0);
+        scene.k[k] = 0;
+    }
+    for (int a = 1; a < 8; a++) {
+        scene.algo = a;
+        g_clear();
+        inst_moth.draw(&scene);
+        assert(memcmp(still, g_fb, sizeof still) != 0);
+    }
     assert(changed(4) > 400);
     assert(changed(100) < 10);
     puts("moth: state migration, export, controls, release and wing response passed");

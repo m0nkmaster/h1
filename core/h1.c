@@ -7,7 +7,7 @@ void knobs_default(int inst, int algo)
     for (a = 0; a < NALGO; a++)
         if (algo < 0 || a == algo)
             for (k = 0; k < 4; k++)
-                KNOBS(inst, a)[k] = insts[inst] == &inst_moth ? moth_knobs[a][k] : insts[inst]->def.knob0[k];
+                KNOBS(inst, a)[k] = insts[inst]->def.knob0[k];
 }
 
 static void inst_default(int i)

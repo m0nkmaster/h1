@@ -43,18 +43,22 @@ knobs and algorithms, the settings pages, loop and step recording, and FAQs.
 | **TURBO** | eighties synths, a little tape-warped; HIT, its ninth, is an orchestra hit | CHORUS, TAPE, GLARE, DRIVE |
 | **TILT** | electronic drum kits, 8-bit first, on a pinball table that is a drum kit: the kick is the flippers, the snare and toms are the bumpers, the crash fires the plunger | TUNE, DECAY, BOUNCE, BITS |
 | **PLUNK** | drum kits of recorded hits: gong, bells, darbuka, congas, timpani, anvil; a steel tongue drum in the grass of a garden in the rain, by a stone lantern | TUNE, DECAY, WIND, STORM |
-| **MOTH** | airy morphing pad with detuned partials and a lavender line-drawn moth | MORPH, BRIGHT, FLUTTER, WIDTH |
+| **MOTH** | airy morphing pad with detuned partials and a moth that fills the screen, its wings shaped by the knobs | MORPH, BRIGHT, FLUTTER, WIDTH |
 
-On MOTH, hold a chord on **SILK** for a soft unison pad. Turn MORPH to fold the sine tone and change
-the angle of the wings. BRIGHT brings out the upper partial and lights the veins. FLUTTER adds gentle
-vibrato and tremolo and quickens the wingbeat. WIDTH detunes the companion oscillator and spreads
-voices across stereo as the wings open. Each note gives the wings a kick that settles into a hover.
+On MOTH, the twelve cells of each wing are the twelve notes, from C by the tail up to B at the wingtip,
+and light while they sound. Each knob owns one part of the moth. MORPH folds the sine, and with it the
+bands and the edge of the wings. BRIGHT brings out the upper partial, lights the bands from the body out
+and opens the eyespots. FLUTTER adds vibrato and tremolo and quickens and deepens the wingbeat. WIDTH
+spreads the voices in stereo and the wings with them, from folded back to right across the screen.
+The moth stands before a moon that BRIGHT lights, and always fills the screen from top to bottom.
 Tap EDIT to pin the four controls above the picture.
 
-Each algorithm recalls its own starting knobs. **COCOON** adds a low octave, **LUNA** an open fifth,
-**GLASS** a glassy attack above the octave, and **EMBER** a reedier folded unison. **HALO** carries a
-sixth harmonic over its fifth, **DUST** has a quick high shimmer, and **DUSK** pairs a low octave
-with a fifth above the played note.
+All eight algorithms start at 44, 58, 24 and 68 and remember edits independently. Each is a species.
+**SILK** is a soft unison with fine bands. **COCOON** adds a low octave and comes out of its silk as you
+play. **LUNA** opens a fifth, with long tails and crescent eyespots. **GLASS** is a clearwing with a bright
+attack above the octave. **EMBER** is a reedier folded unison with ragged, sparking wings. **HALO** adds a
+sixth harmonic over the fifth and has great ringed eyes. **DUST** shimmers and sheds its scales. **DUSK**,
+the darkest sound, pairs a low octave with a fifth on solid wings.
 
 <p>
 <img src="docs/img/page.png" width="200" alt="A settings page: four columns, one per knob"> <img src="docs/img/step.png" width="200" alt="A step pattern, the notches along the bottom"> <img src="docs/img/hud.png" width="200" alt="TIDE with the knob strip pinned">
