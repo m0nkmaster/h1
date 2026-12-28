@@ -6,6 +6,10 @@
  *   K2 HALO    resonance                               rings around it
  *   K3 DRIFT   detune and wander                       the sea gets choppy
  *   K4 SURGE   slow swells of filter and level         the whole sea heaves
+ *
+ * LYRA is the string machine: every note a saw and its octave, thin at the bottom, through the ensemble (three
+ * copies pulled about by a slow and a fast wobble that all the notes share). DRIFT is how far it pulls, HALO
+ * brings up a choir and GLOW opens its mouth, OO to AH. Its picture is the constellation, a lyre whose strings sound.
  */
 #include "internal.h"
 #include "dsp.h"
@@ -14,16 +18,26 @@
 static struct {
     int algo;
     f32 cut, q, det, drift, surge;
+    f32 glow, choir, ens[3];                     /* LYRA: ens, what the ensemble does to each copy's speed */
 } D;
+static f32 ens_slow, ens_fast;
 
 static void tide_block(const Blk *b)
 {
+    int i;
     D.algo = b->algo;
     D.cut = 70.0f * exp2fx(b->k[0] * 7.3f);
     D.q = 0.65f + b->k[1] * b->k[1] * 9.0f;
     D.det = 0.03f + 0.42f * b->k[2] * b->k[2];           /* semitones */
     D.drift = b->k[2];
     D.surge = b->k[3];
+    D.glow = b->k[0];
+    D.choir = b->k[1];
+    ens_slow = fractf(ens_slow + 0.63f * b->step);
+    ens_fast = fractf(ens_fast + 6.1f * b->step);
+#pragma clang loop unroll(disable)
+    for (i = 0; i < 3; i++)
+        D.ens[i] = 1.0f + (0.0015f + 0.009f * D.drift) * tsin(ens_slow + (f32)i * (1.0f / 3.0f)) + 0.007f * D.drift * tsin(ens_fast + (f32)i * (1.0f / 3.0f));
 }
 
 static void tide_note(Voice *v, const Blk *b)
@@ -37,6 +51,37 @@ static void tide_note(Voice *v, const Blk *b)
     }
 }
 
+static APART void lyra_render(Voice *v, const Blk *b, f32 *out, int n)
+{
+    static const f32 LEVEL[4] = {0.36f, 0.36f, 0.36f, 0.4f};
+    Svf f, f1, f2;
+    f32 pitch = v->pitch + b->bend, dt = minf(mtof(pitch) * b->isr, 0.22f), d[4], thin = v->s[6], kt = minf(dt * 5.0f, 1.0f), l, amp, cut;
+    f32 choir = sat(D.choir * 1.25f - 0.1f), strings = 1.3f - 1.1f * choir;
+    int i;
+    d[0] = dt * D.ens[0]; d[1] = dt * D.ens[1]; d[2] = dt * D.ens[2]; d[3] = dt * 2.0f;
+    v->ph[4] = fractf(v->ph[4] + (0.07f + 0.5f * D.surge * D.surge) * (f32)n * b->isr);
+    l = tsin(v->ph[4]);
+    amp = 1.0f - 0.4f * D.surge * (0.5f - 0.5f * l);
+    cut = 700.0f * exp2fx(D.glow * 4.2f + D.surge * 1.2f * l + (pitch - 60.0f) * (1.0f / 36.0f));
+    v->s[4] += (cut - v->s[4]) * 0.25f;
+    svf_set(&f, v->s[4], 0.75f, b->isr);
+    svf_set(&f1, lerpf(330.0f, 760.0f, D.glow), 6.0f, b->isr);
+    svf_set(&f2, lerpf(850.0f, 1220.0f, D.glow), 8.0f, b->isr);
+    saws_bl(out, n, v->ph, d, LEVEL, 4);
+#pragma clang loop unroll(disable)
+    for (i = 0; i < n; i++) {
+        f32 x = out[i], lo, bp, a1, a2;
+        SVF_TICK(f1, &v->s[7], x + 0.12f * noise_s(&v->u[0]), lo, a1);       /* the choir sings the same saws, with some breath */
+        SVF_TICK(f2, &v->s[9], x, lo, a2);
+        thin += kt * (x - thin);
+        x -= 0.8f * thin;
+        SVF_TICK(f, &v->s[0], x, lo, bp);
+        (void)bp;
+        out[i] = (lo * strings + (a1 + 0.8f * a2) * choir * 0.5f) * amp;
+    }
+    v->s[6] = thin;
+}
+
 static void tide_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf f;
@@ -44,6 +89,10 @@ static void tide_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 da, db, dc, dd, pa = v->ph[0], pb = v->ph[1], pc = v->ph[2], pd = v->ph[3], q = D.q, shim = 0.0f;
     int i, algo = D.algo;
 
+    if (algo == 8) {
+        lyra_render(v, b, out, n);
+        return;
+    }
     /* each voice wanders a little by itself, and breathes on its own slow clock */
     v->s[3] += (rng_s(&v->u[0]) - v->s[3]) * 0.004f;
     v->s[2] += (v->s[3] - v->s[2]) * 0.01f;
@@ -158,6 +207,30 @@ static void ell_arc(f32 cx, f32 cy, f32 rx, f32 ry, f32 t0, f32 t1, f32 w, f32 a
     g_poly(xy, n, 0, w, a);
 }
 
+/* LYRA: Vega, and the lyre hung from it */
+static APART void lyra(f32 mx, f32 my, f32 a, f32 t)
+{
+    int i, j;
+    static const f32 P[5][2] = {{-24, 26}, {14, 20}, {34, 76}, {-2, 84}, {20, -8}};      /* its corners, and the small star beside Vega */
+    g_line(mx, my, mx + P[4][0], my + P[4][1], 1.0f, 0.4f * a);
+    g_line(mx, my, mx + P[1][0], my + P[1][1], 1.0f, 0.4f * a);
+    for (i = 0; i < 4; i++)
+        g_line(mx + P[i][0], my + P[i][1], mx + P[(i + 1) & 3][0], my + P[(i + 1) & 3][1], 1.2f, 0.6f * a);
+    for (i = 1; i < 5; i++) {                /* the strings: each swings in a bow, wider the louder it is */
+        f32 u = (f32)i * 0.2f, xy[2 * 9], sw = (0.4f + 7.0f * lev) * sin_turns(t * (1.7f + 0.3f * (f32)i));
+        for (j = 0; j < 9; j++) {
+            f32 q = (f32)j * 0.125f;
+            xy[2 * j] = mx + lerpf(lerpf(P[0][0], P[1][0], u), lerpf(P[3][0], P[2][0], u), q) + sw * sin_turns(q * 0.5f);
+            xy[2 * j + 1] = my + lerpf(lerpf(P[0][1], P[1][1], u), lerpf(P[3][1], P[2][1], u), q);
+        }
+        g_poly(xy, 9, 0, 1.0f, (0.35f + 0.65f * sat(lev * 2.0f)) * a);
+    }
+    for (i = 0; i < 5; i++)
+        star(mx + P[i][0], my + P[i][1], 4.0f + 2.0f * lev, a);
+    g_glow(mx, my, 20.0f + 12.0f * lev, 0.6f * a);
+    star(mx, my, 11.0f + 5.0f * lev, a);
+}
+
 static void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
 {
     f32 glow = vis->k[0], halo = vis->k[1], t = vis->t, r = 29.0f + 4.0f * lev;
@@ -168,7 +241,7 @@ static void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
     if (algo != 3 && algo != 4 && algo != 6)
         for (j = 0; j < 3; j++) {
             f32 ha = halo * (1.0f - 0.27f * (f32)j) * (0.45f + 0.55f * sat(lev * 2.0f + 0.3f * sin_turns(t * 0.4f + (f32)j * 0.2f))) * a;
-            f32 rr = (algo == 7 ? 15.0f : r) + 9.0f + (f32)j * (9.0f + 5.0f * halo) + 2.0f * sin_turns(t * 0.7f - (f32)j * 0.17f);
+            f32 rr = (algo >= 7 ? 15.0f : r) + 9.0f + (f32)j * (9.0f + 5.0f * halo) + 2.0f * sin_turns(t * 0.7f - (f32)j * 0.17f);
             if (ha > 0.02f)
                 g_ring(mx, my, rr, 1.6f, ha);
         }
@@ -267,6 +340,7 @@ static void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
     case 7:                                      /* ABYSS: a small moon far up; the rest is underwater */
         g_disc(mx, my, 15.0f, a);
         break;
+    case 8: lyra(mx, my, a, t); break;           /* LYRA */
     }
 }
 
@@ -297,6 +371,8 @@ static void tide_draw(const Vis *vis)
     spring(&hz_y, &hz_v, vis->algo == 7 ? 56.0f : 128.0f, 7.0f, dt);
     H = hz_y;
     my = vis->algo == 7 ? H - 22.0f - glow * 14.0f : H + 16.0f - glow * 98.0f;
+    if (vis->algo == 8)                          /* (LYRA stays up: its strings are the picture) */
+        my = 40.0f - glow * 14.0f;
     if (vis->notes != seen) {
         seen = vis->notes;
         bolt_t = 0.3f;
@@ -490,7 +566,7 @@ const InstDef inst_tide = {
     "TIDE",
     {128, 212, 255},
     {"GLOW", "HALO", "DRIFT", "SURGE"},
-    {"MOON", "SUN", "ECLIPSE", "AURORA", "STORM", "FOG", "COMET", "ABYSS"},
+    {"MOON", "SUN", "ECLIPSE", "AURORA", "STORM", "FOG", "COMET", "ABYSS", "LYRA"},
     {{55, 25, 35, 30}, 0, {55, 60, 80, 62}, {0, 55, 0, 0}, {20, 4, 45, 50}, {0, 3, 1, 60}, {0, 0, 0}},
     0.3f,
     tide_block, tide_note, tide_render, 0, tide_draw,

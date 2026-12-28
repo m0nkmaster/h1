@@ -11,9 +11,14 @@
  *   K2 DECAY   how long they ring                      how long a hit glows, how far its ring goes
  *   K3 PUNCH   the pitch drop, the click, the drive    how hard a shape jumps, how heavy its line
  *   K4 DIRT    noise, grit and crushed samples         grain eats the print, the edges shake
+ *
+ * SLAM, the ninth kit, is not synthesised: it is a LinnDrum's own hits (slam_data.c, docs/SAMPLES.md). PUNCH is
+ * how hard each one's first moment lands. The kick and the snare are two big pads that shove the rest upward.
  */
 #include "internal.h"
 #include "dsp.h"
+#include "hit.h"
+#include "slam_data.h"
 
 /* ---- sound ------------------------------------------------------------------------------ */
 enum { KICK, RIM, SNARE, CLAP, TOML, TOMM, HAT, TOMH, SHAKE, COW, OHAT, CRASH, NDRUM };
@@ -48,7 +53,7 @@ typedef struct Kit {
     int8_t updown;                               /* -1: the pitch rises into the note instead */
 } Kit;
 
-static const Kit KITS[NALGO] = {
+static const Kit KITS[NALGO] = {                 /* (SLAM has none: slam_render) */
     {1.0f, 1.0f, 1.25f, 0.85f, 0.85f, 0.0f, 0.0f, 0, 1},      /* BOOM */
     {1.15f, 1.5f, 0.6f, 1.1f, 1.3f, 0.15f, 0.0f, 0, 1},       /* SNAP */
     {0.92f, 0.9f, 0.9f, 1.2f, 0.6f, 0.2f, 0.75f, 0, 1},       /* DUST */
@@ -57,6 +62,12 @@ static const Kit KITS[NALGO] = {
     {1.3f, 0.5f, 1.3f, 0.3f, 0.8f, 0.5f, 0.0f, 0, -1},        /* TABLA */
     {2.2f, 3.0f, 1.0f, 0.3f, 1.2f, 0.0f, 0.15f, 2, 1},        /* ZAP */
     {1.0f, 0.6f, 0.8f, 1.6f, 1.0f, 1.1f, 0.4f, 1, 1},         /* JUNK */
+};
+
+#define SLAM 8
+static const struct { uint8_t zone, level; int8_t semis; } SLAMS[NDRUM] = {      /* (level in percent) */
+    {SL_KICK, 250, 0}, {SL_STICK, 115, 0}, {SL_SNARE, 200, 0}, {SL_CLAP, 200, 0}, {SL_TOM, 145, -7}, {SL_TOM, 145, 0},
+    {SL_HAT, 70, 0}, {SL_TOM, 145, 5}, {SL_CABASA, 250, 0}, {SL_COWBELL, 140, 0}, {SL_OPEN, 100, 0}, {SL_CRASH, 110, 0},
 };
 
 static struct {
@@ -92,7 +103,48 @@ static void bonk_note(Voice *v, const Blk *b)
     if (type == HAT)
         hat_gen++;
     v->u[2] = hat_gen;
+    if (K.algo == SLAM)
+        hit_start(v, &slam_zones[SLAMS[type].zone]);
     v->pan = type == KICK || type == SNARE ? 0.0f : clampf(((f32)type - 5.5f) * 0.11f, -0.6f, 0.6f);
+}
+
+/* fewer samples, the cheap way */
+static inline f32 crushed(f32 x, f32 hstep, f32 *hc, f32 *hold)
+{
+    *hc += hstep;
+    if (*hc >= 1.0f) {
+        *hc -= 1.0f;
+        *hold = (f32)ifloor(x * 24.0f + 0.5f) * (1.0f / 24.0f);
+    }
+    return *hold;
+}
+
+static void slam_render(Voice *v, const Blk *b, f32 *out, int n)
+{
+    int type = v->note % 12, i;
+    const PlunkZone *z = &slam_zones[SLAMS[type].zone];
+    const uint8_t *d = slam_data + z->off;
+    f32 oct = ((f32)v->note - 60.0f - (f32)type) * (1.0f / 12.0f);
+    f32 semis = (f32)SLAMS[type].semis + K.tune + oct * 5.0f + b->bend;
+    uint32_t inc = hit_inc(z, exp2fx(clampf(semis * (1.0f / 12.0f), -4.0f, 3.0f)), b->isr);
+    f32 ke = 1.0f - onepole_k(maxf(z->tau * K.dec, 0.004f), b->sr), kp = 1.0f - onepole_k(0.012f, b->sr);
+    f32 env = v->s[4], pe = v->s[5], gain = z->gain * (f32)SLAMS[type].level * 0.01f;
+    f32 drive = 1.0f + K.punch + 3.0f * K.dirt, norm = 1.0f / (0.55f + 0.45f * drive), grit = 0.3f * K.dirt * K.dirt;
+    f32 crush = minf(0.8f * K.dirt * K.dirt, 0.95f), hold = v->s[12], hc = v->s[13], hstep = 1.0f - crush * 0.93f;
+    HitR h;
+    if (type == OHAT && v->u[2] != hat_gen)      /* a closed hat chokes the open one */
+        ke = 0.995f;
+    hit_open(&h, v);
+    for (i = 0; i < n; i++) {
+        f32 x = hit_next(&h, z, d, inc) * gain;
+        x = (x + absf(x) * grit * noise_s(&v->u[0])) * env * (1.0f + 1.6f * K.punch * pe);
+        env *= ke;
+        pe *= kp;
+        x = softclip(x * drive) * norm;
+        out[i] = crush > 0.01f ? crushed(x, hstep, &hc, &hold) : x;
+    }
+    hit_close(&h, v);
+    v->s[4] = env; v->s[5] = pe; v->s[12] = hold; v->s[13] = hc;
 }
 
 static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
@@ -115,6 +167,10 @@ static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 crush = clampf(k->crush + 0.8f * K.dirt * K.dirt, 0.0f, 0.95f), hold = v->s[12], hc = v->s[13], hstep = 1.0f - crush * 0.93f;
     int nmet = type == COW ? 2 : 6, clap = type == CLAP;
 
+    if (K.algo == SLAM) {
+        slam_render(v, b, out, n);
+        return;
+    }
     if (type == OHAT && v->u[2] != hat_gen)      /* a closed hat chokes the open one */
         km = 0.995f;
     if (K.algo == 7 && tone > 0.0f) {            /* JUNK: the tone is a clank of noise in a tight filter */
@@ -165,14 +221,8 @@ static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
         }
         v->u[1]++;
         x = softclip(x * drive) * (1.0f / (0.55f + 0.45f * drive));
-        if (crush > 0.01f) {                     /* fewer samples, the cheap way */
-            hc += hstep;
-            if (hc >= 1.0f) {
-                hc -= 1.0f;
-                hold = (f32)ifloor(x * 24.0f + 0.5f) * (1.0f / 24.0f);
-            }
-            x = hold;
-        }
+        if (crush > 0.01f)
+            x = crushed(x, hstep, &hc, &hold);
         out[i] = x;
     }
     v->s[4] = at; v->s[5] = an; v->s[6] = am; v->s[7] = sw; v->s[9] = ph; v->s[11] = fb; v->s[12] = hold; v->s[13] = hc;
@@ -264,6 +314,15 @@ static APART void layout(int algo, int i, f32 t, f32 *o)
         o[1] = 226.0f - o[2] - (f32)(i % 3) * 26.0f * hashf((uint32_t)i + 70u);
         o[3] = hashf((uint32_t)i + 80u) * 0.3f - 0.15f;
         break;
+    case SLAM: {                                 /* two big pads, and two rows of five over them */
+        static const uint8_t AT[NDRUM] = {0, 0, 0, 1, 2, 3, 5, 4, 7, 8, 6, 9};
+        int big = i == KICK || i == SNARE;
+        o[0] = big ? (i == KICK ? 72.0f : 172.0f) : 32.0f + (f32)(AT[i] % 5) * 44.0f;
+        o[1] = big ? 172.0f : 46.0f + (f32)(AT[i] / 5) * 48.0f - 26.0f * maxf(sh[KICK].pop, sh[SNARE].pop);
+        o[2] = big ? 38.0f : 14.0f;
+        o[3] = 0.0f;
+        break;
+    }
     }
 }
 
@@ -467,7 +526,7 @@ const InstDef inst_bonk = {
     "BONK",
     {255, 255, 255},
     {"TUNE", "DECAY", "PUNCH", "DIRT"},
-    {"BOOM", "SNAP", "DUST", "WOOD", "TIN", "TABLA", "ZAP", "JUNK"},
+    {"BOOM", "SNAP", "DUST", "WOOD", "TIN", "TABLA", "ZAP", "JUNK", "SLAM"},
     {{50, 50, 45, 5}, 0, {0, 50, 100, 75}, {0, 55, 0, 0}, {0, 3, 12, 50}, {0, 3, 1, 60}, {0, 0, 0}},
     0.55f,
     bonk_block, bonk_note, bonk_render, 0, bonk_draw,

@@ -38,7 +38,7 @@ typedef dispatch_semaphore_t sem_t;
 #include <string.h>
 #include "../core/h1.h"
 
-/* how many algorithms an instrument has (eight, LAVA nine): the names it gives */
+/* how many algorithms an instrument has (eight, LAVA and BONK nine): the names it gives */
 static int nalgos(int inst) { int a = 0; while (a < 16 && *h1_algo_name(inst, a)) a++; return a; }
 
 static uint32_t rng_s = 1;

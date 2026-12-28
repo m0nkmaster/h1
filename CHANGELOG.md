@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- BONK has a ninth kit, **SLAM**: a sampled LinnDrum. PUNCH is how hard each hit lands, and the closed hat stops the
+  open one. (Its samples are not CC0: docs/SAMPLES.md.)
+- Three sounds for eighties synth-pop and electro, each a ninth algorithm:
+  - TIDE **LYRA**, a string machine. DRIFT is how far its ensemble pulls, HALO brings up a choir and GLOW opens the
+    choir's mouth, OO to AH.
+  - TWANG **HOOK**, a bass picked hard and played as a lead, through a chorus.
+  - TURBO **HIT**, an orchestra hit: one key is a whole minor chord, struck once.
 - Twelve voices instead of eight. TWANG and BARD share eight of them. When the sound needs more time than there is,
   fewer sound at once, as before.
 - With every voice in use, a new note takes over the quietest note that was let go, not the oldest.

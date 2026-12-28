@@ -8,6 +8,9 @@
  *   K2 TAPE    wow, flutter, a tired machine            the picture tears and slips like a worn tape
  *   K3 GLARE   the filter opens                         the sun grows and burns through its slats
  *   K4 DRIVE   pushed into the red                      the whole world goes by faster
+ *
+ * HIT is the orchestra hit: a whole orchestra on one minor chord, once, as an early sampler gave it back. It is
+ * made at half the rate and held, which is the grit on it. CHORUS is how well the players are in tune.
  */
 #include "internal.h"
 #include "dsp.h"
@@ -34,6 +37,11 @@ static void turbo_block(const Blk *b)
     T.step = step_ph;
 }
 
+/* HIT's players: where each sits against the key, how loud, and which way CHORUS pulls it */
+#define NHIT 6
+static const f32 HIT_AT[NHIT] = {0.5f, 1.0f, 1.0f, 1.4983f, 2.0f, 2.3784f}, HIT_LEV[NHIT] = {0.4f, 0.35f, 0.3f, 0.25f, 0.25f, 0.22f},
+                 HIT_OFF[NHIT] = {-0.5f, 0.0f, 1.0f, -0.7f, 0.8f, -0.3f};
+
 static void turbo_note(Voice *v, const Blk *b)
 {
     int i;
@@ -46,6 +54,38 @@ static void turbo_note(Voice *v, const Blk *b)
     }
     v->s[2] = 1.0f;                              /* the pluck of the filter, or of the FM */
     v->s[3] = 0.0f;
+    v->s[5] = 0.0f;                              /* HIT's drum */
+}
+
+static APART void hit_render(Voice *v, const Blk *b, f32 *out, int n)
+{
+    Svf f;
+    f32 d[NHIT], pitch = v->pitch + b->bend + T.wow, base = mtof(pitch) * b->isr * 2.0f, det = (0.06f + 0.34f * T.chorus) * (0.6931f / 12.0f);
+    f32 pk = v->s[2], bow = exp2fx(-v->age * 22.0f), body = exp2fx(-v->age * 5.0f) * sat(v->age * 250.0f + 0.2f), drum = v->s[5];
+    f32 drive = 1.0f + 5.0f * T.drive * T.drive, comp = 1.0f / (1.0f + 1.6f * T.drive), boom = 0.8f * exp2fx(-v->age * 13.0f);
+    f32 dd = base * 0.5f * (1.0f + 1.5f * bow);  /* the timpani under it, struck: it drops to its note */
+    int i;
+    for (i = 0; i < NHIT; i++)
+        d[i] = minf(base * HIT_AT[i] * (1.0f + det * HIT_OFF[i]), 0.45f);
+    svf_set(&f, minf(600.0f * exp2fx(T.glare * 5.0f) * (1.0f + 3.0f * pk), 15000.0f), 0.8f, b->isr);
+    saws_bl(out, n / 2, v->ph, d, HIT_LEV, NHIT);
+#pragma clang loop unroll(disable)
+    for (i = n - 2; i >= 0; i -= 2)              /* each sample held for two (n is CTRL, even) */
+        out[i] = out[i + 1] = out[i / 2];
+#pragma clang loop unroll(disable)
+    for (i = 0; i < n; i++) {
+        f32 x = out[i] * 1.3f * body, lo, bp;
+        if (!(i & 1)) {
+            v->s[4] = boom * tsin(drum) + 0.8f * bow * noise_s(&v->u[0]);
+            drum = fractf(drum + dd);
+        }
+        x = softclip((x + v->s[4]) * drive) * comp;
+        SVF_TICK(f, &v->s[0], x, lo, bp);
+        (void)bp;
+        out[i] = lo;
+    }
+    v->s[5] = drum;
+    v->s[2] = pk * (1.0f - onepole_k(0.16f, b->sr / (f32)n));
 }
 
 static void turbo_render(Voice *v, const Blk *b, f32 *out, int n)
@@ -56,6 +96,10 @@ static void turbo_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 p0 = v->ph[0], p1 = v->ph[1], p2 = v->ph[2], fmi = 0.0f, pw = 0.5f;
     int algo = T.algo, i;
 
+    if (algo == 8) {
+        hit_render(v, b, out, n);
+        return;
+    }
     switch (algo) {
     default: break;
     case 2: pitch -= 12.0f; break;
@@ -233,6 +277,19 @@ static void thing(int kind, f32 x, f32 y, f32 s, f32 a, f32 seed, f32 t, int lit
         g_ring(lx, top + 2.0f * s, 3.0f + 9.0f * s, 1.0f, a * 0.5f);
         break;
     }
+    case 8: {                                    /* a boombox: its cones jump at a note */
+        f32 bw = h * 0.42f, top = y - h * 0.46f, r = h * (0.13f + 0.03f * flash);
+        g_line(x - bw, y, x + bw, y, w, a); g_line(x - bw, top, x + bw, top, w, a);
+        g_line(x - bw, y, x - bw, top, w, a); g_line(x + bw, y, x + bw, top, w, a);
+        g_line(x - bw * 0.7f, top, x - bw * 0.7f, top - h * 0.12f, w, a); g_line(x + bw * 0.7f, top, x + bw * 0.7f, top - h * 0.12f, w, a);
+        g_line(x - bw * 0.7f, top - h * 0.12f, x + bw * 0.7f, top - h * 0.12f, w, a);
+        for (i = -1; i <= 1; i += 2) {
+            g_ring(x + (f32)i * bw * 0.58f, y - h * 0.2f, r, w, a);
+            g_disc(x + (f32)i * bw * 0.58f, y - h * 0.2f, r * 0.4f, a);
+        }
+        g_rect(x - bw * 0.2f, y - h * 0.28f, bw * 0.4f, h * 0.14f, a * 0.8f);        /* the tape */
+        break;
+    }
     }
     if (lit) {                                   /* the one a note just called up: it carries a star */
         f32 r = 3.0f + 9.0f * s, yy = y - h - 4.0f - 9.0f * s;
@@ -293,7 +350,7 @@ static SMALL void turbo_draw(const Vis *vis)
 {
     f32 dt = vis->dt, t = vis->t, chorus = vis->k[0], tape = vis->k[1], glare = vis->k[2], drive = vis->k[3], mt = smooth01(vis->algo_t);
     f32 lev = sat(vis->level * 3.0f), speed = (1.4f + 6.5f * drive * (0.4f + 0.6f * drive)) * (0.85f + 0.3f * lev), want, par, sunx, R, cy;
-    int i, k, algo = mt < 0.5f ? vis->algo_prev : vis->algo, night = algo == 7 || algo == 6, lanes;
+    int i, k, algo = mt < 0.5f ? vis->algo_prev : vis->algo, night = algo == 7 || algo == 6, city = algo == 2 || algo == 7 || algo == 8, lanes;
     f32 sa = absf(2.0f * mt - 1.0f);
 
     if (vis->fresh) {
@@ -369,7 +426,7 @@ static SMALL void turbo_draw(const Vis *vis)
         for (i = 0; i <= 9; i++) {
             f32 u = (f32)i / 9.0f, x = (k ? 148.0f : -6.0f) + 98.0f * u + par * 0.6f, hh = hsh((uint32_t)(i + k * 16 + algo * 3)), y;
             f32 env = sin_turns(u * 0.5f) * (0.5f + 0.5f * (k ? u : 1.0f - u));
-            if (algo == 2 || algo == 7)
+            if (city)
                 y = HZ - 6.0f - (f32)(int)(hh * 5.0f) * 6.0f * (0.4f + env);
             else if (algo == 5)
                 y = HZ - (hh > 0.5f ? 20.0f : 5.0f) * (0.3f + env);
@@ -378,7 +435,7 @@ static SMALL void turbo_draw(const Vis *vis)
             if (algo == 1 || algo == 6)
                 y = HZ;
             if (i) {
-                if (algo == 2 || algo == 7 || algo == 5) {
+                if (city || algo == 5) {
                     g_line(px, py, x, py, 1.2f, 0.8f * sa);
                     g_line(x, py, x, y, 1.2f, 0.8f * sa);
                 } else
@@ -539,7 +596,7 @@ const InstDef inst_turbo = {
     "TURBO",
     {236, 96, 255},
     {"CHORUS", "TAPE", "GLARE", "DRIVE"},
-    {"CRUISE", "KEYS", "SLAP", "BRASS", "MALL", "LEAD", "ARCADE", "NIGHT"},
+    {"CRUISE", "KEYS", "SLAP", "BRASS", "MALL", "LEAD", "ARCADE", "NIGHT", "HIT"},
     {{45, 20, 55, 25}, 0, {4, 58, 70, 52}, {0, 55, 0, 0}, {24, 4, 40, 55}, {0, 3, 1, 60}, {0, 0, 0}},
     0.26f,
     turbo_block, turbo_note, turbo_render, 0, turbo_draw,

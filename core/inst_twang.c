@@ -6,6 +6,9 @@
  *   K2 PICK    where it is plucked: middle .. the bridge  the plectrum walks along, the kink follows
  *   K3 TONE    soft thumb .. hard nail                    fat strings .. hair-thin ones
  *   K4 BUZZ    the string rattles on its bridge           the bridge end turns to a zigzag
+ *
+ * HOOK is a bass played as a lead: BASS's string left bright and ringing, plucked by TWELVE's hard pick as well
+ * (both recordings feed it), near the bridge, through a chorus pedal.
  */
 #include "internal.h"
 #include "dsp.h"
@@ -13,7 +16,7 @@
 #include "str.h"
 
 /* ---- sound ------------------------------------------------------------------------------
- * Seven of the eight are the string of str.h, fed with the first moments of a recorded pluck (smp.h): the
+ * All but BOW are the string of str.h, fed with the first moments of a recorded pluck (smp.h): the
  * finger or the plectrum, and the instrument's body answering it. The string's decay starts from what was
  * measured on the recording, and DAMP moves it from there. BOW is a recorded cello, held. */
 typedef struct TAlgo {
@@ -22,7 +25,7 @@ typedef struct TAlgo {
     f32 bright;                  /* loop filter, against the recording's */
     f32 transpose;
     f32 level;
-    uint8_t second;              /* 0 none, 1 an octave string beside it, 2 a sympathetic drone */
+    uint8_t second;              /* 0 none, 1 an octave string beside it, 2 a sympathetic drone, 3 a chorus (its line is the delay) */
 } TAlgo;
 
 static const TAlgo TA[NALGO] = {
@@ -34,6 +37,7 @@ static const TAlgo TA[NALGO] = {
     /* KOTO   */ {SMP_KOTO, 1.0f, 1.0f, 0.0f, 1.0f, 0},
     /* BASS   */ {SMP_BASS, 1.0f, 1.0f, -12.0f, 1.3f, 0},
     /* BOW    */ {SMP_CELLO, 1.0f, 1.0f, 0.0f, 1.0f, 0},
+    /* HOOK   */ {SMP_BASS, 2.2f, 2.4f, -12.0f, 1.0f, 3},
 };
 
 #define T_LEVEL 3.4f             /* a string's level against the other instruments (inside, it stays small: the
@@ -44,8 +48,9 @@ static const TAlgo TA[NALGO] = {
 static struct {
     int algo;
     f32 ts, gs, pick, comb, tone, buzz, thr, drone, drive, idrive, mute;
+    f32 ch0, dch;                /* HOOK's chorus: how far back it reads, in samples, and how that moves a sample */
 } T;
-static f32 dc_y;
+static f32 dc_y, ch_ph;
 
 static void twang_block(const Blk *b)
 {
@@ -60,6 +65,14 @@ static void twang_block(const Blk *b)
     T.pick = b->algo == 4 ? lerpf(0.25f, 0.03f, p) : lerpf(0.5f, 0.04f, p);
     T.comb = 0.75f * sat(absf(p - 0.35f) * 4.0f);
     T.tone = t;
+    if (b->algo == 8) {                          /* HOOK: a hard pick, by the bridge */
+        T.pick = lerpf(0.25f, 0.03f, p);
+        T.comb = 0.15f + 0.5f * p;
+        T.tone = 0.3f + 0.7f * t;
+    }
+    ch_ph = fractf(ch_ph + 0.8f * b->step);
+    T.ch0 = b->sr * (0.007f + 0.0022f * tsin(ch_ph));
+    T.dch = 0.0022f * H1_TAU * 0.8f * tsin(ch_ph + 0.25f);
     T.buzz = b->algo == 3 ? 0.5f + 0.5f * b->k[3] : b->k[3];
     T.thr = T.buzz < 0.01f ? 100.0f : lerpf(0.75f, 0.012f, sqrtfx(T.buzz));
     T.drive = 1.0f + T.buzz * 2.5f;
@@ -81,6 +94,14 @@ static void twang_note(Voice *v, const Blk *b)
         }
         v->s[10] = 0.0f;
         return;
+    }
+    if (a->second == 3) {                        /* (the pedal starts empty: the line may hold another algorithm's string) */
+        f32 *line2 = KS_LINE(v)[1];
+        int i;
+        for (i = 0; i < KS_LEN; i++)
+            line2[i] = 0.0f;
+        v->q[0] = (uint32_t)smp_pick(SMP_GUITAR_HARD, pitch);
+        smp_start(&v->r[1]);
     }
     smp_fit(smp_zone(a->bank, v->q[1], pitch), pitch, &v->s[8], &v->s[9]);
     str_set(&s, mtof(pitch), 0.5f, 1.0f, b->sr);
@@ -153,6 +174,11 @@ static void twang_render(Voice *v, const Blk *b, f32 *out, int n)
     } else
         for (i = 0; i < n; i++)
             e[i] = 0.0f;
+    if (second == 3) {                           /* HOOK's pick */
+        const SmpZone *zp = smp_zone(SMP_GUITAR_HARD, v->q[0], pitch);
+        if (!smp_done(zp, &v->r[1]))
+            smp_read(zp, &v->r[1], smp_inc(zp, pitch, b->isr), zp->gain * T.tone, e, n, 1);
+    }
     pk = (uint32_t)clampf(T.pick * s1.len, 1.0f, (f32)(KS_LEN - 8));
 
     for (i = 0; i < n; i++) {
@@ -167,7 +193,16 @@ static void twang_render(Voice *v, const Blk *b, f32 *out, int n)
         line[w] = o;
         y = o - T.comb * line[(w - pk) & STR_MASK];              /* PICK: where along the string */
         w = (w + 1u) & STR_MASK;
-        if (second) {
+        if (second == 3) {                       /* the chorus: the string, and itself a few milliseconds ago */
+            f32 d = T.ch0 + T.dch * (f32)i, fr, c0, c1;
+            uint32_t k = (uint32_t)d;
+            fr = d - (f32)k;
+            line2[w2] = y;
+            c0 = line2[(w2 - k) & STR_MASK];
+            c1 = line2[(w2 - k - 1u) & STR_MASK];
+            w2 = (w2 + 1u) & STR_MASK;
+            y += 0.7f * (c0 + (c1 - c0) * fr);
+        } else if (second) {
             f32 o2 = str_back(line2, w2, &s2, &v->s[2]);
             if (second == 1) {
                 if (old)
@@ -235,6 +270,8 @@ static APART void layout(int algo, int i, f32 *e)
         e[0] = -14.0f; e[1] = 42.0f + 52.0f * (f32)(i & 3) + 6.0f * (f32)(i >> 2); e[2] = 254.0f; e[3] = e[1]; break;
     case 7:                                      /* BOW: a cat's cradle */
         e[0] = -14.0f; e[1] = 20.0f + 28.5f * fi; e[2] = 254.0f; e[3] = 220.0f - 28.5f * fi; break;
+    case 8:                                      /* HOOK: four again, slung low, the neck pointing up */
+        e[0] = -14.0f; e[1] = 112.0f + 38.0f * (f32)(i & 3); e[2] = 254.0f; e[3] = e[1] - 84.0f; break;
     }
 }
 
@@ -243,7 +280,7 @@ static SMALL void twang_draw(const Vis *vis)
     f32 dt = vis->dt, damp = vis->k[0], pick = lerpf(0.5f, 0.13f, vis->k[1]), tone = vis->k[2], buzz = vis->k[3];
     f32 mute = damp * 0.34f, wline = lerpf(4.2f, 1.5f, tone), c[5], norm = 0.0f, mt = smooth01(vis->algo_t);
     f32 want[NSTR] = {0}, t60 = 7.0f * exp2fx(-damp * 5.5f);
-    int i, j, n;
+    int i, j, n, bass = vis->algo == 6 || vis->algo == 8;
 
     for (n = 0; n < 5; n++) {                    /* the pluck's harmonics: sin(n pi p) / n^2 */
         c[n] = sin_turns((f32)(n + 1) * pick * 0.5f) / (f32)((n + 1) * (n + 1));
@@ -293,6 +330,11 @@ static SMALL void twang_draw(const Vis *vis)
             for (j = 0; j < 4; j++)
                 e[j] = lerpf(p[j], e[j], mt);
         }
+        if (i >> 2 && (vis->algo == 8 || vis->algo_prev == 8)) {     /* HOOK: the chorus, a second string that drifts off the first and back */
+            f32 off = (6.0f + 5.0f * sin_turns(vis->t * 0.8f)) * (vis->algo == 8 ? (vis->algo_prev == 8 ? 1.0f : mt) : 1.0f - mt);
+            e[1] += off;
+            e[3] += off;
+        }
         for (j = 0; j < 4; j++)
             S[i].e[j] = e[j];
         S[i].amp += (want[i] - S[i].amp) * minf(1.0f, dt * (want[i] > S[i].amp ? 60.0f : 14.0f));
@@ -303,7 +345,7 @@ static SMALL void twang_draw(const Vis *vis)
         len = sqrtfx(dx * dx + dy * dy);
         nx = -dy / len; ny = dx / len;
         live = 1.0f - mute;
-        A = (vis->algo == 6 ? 17.0f : 12.5f) * amp;
+        A = (bass ? 17.0f : 12.5f) * amp;
 
         if (amp > 0.01f) {                       /* the blur of its swing: where the kink can reach */
             f32 px = x0 + dx * pick * live, py = y0 + dy * pick * live, ex = x0 + dx * live, ey = y0 + dy * live;
@@ -324,7 +366,7 @@ static SMALL void twang_draw(const Vis *vis)
             xy[2 * j] = x0 + dx * u * live + nx * d;
             xy[2 * j + 1] = y0 + dy * u * live + ny * d;
         }
-        g_poly(xy, NSEG + 1, 0, (vis->algo == 6 ? wline * 1.5f : wline), 0.5f + 0.5f * sat(amp * 4.0f));
+        g_poly(xy, NSEG + 1, 0, (bass ? wline * 1.5f : wline), 0.5f + 0.5f * sat(amp * 4.0f));
         if (buzz > 0.04f) {                      /* and the bridge it rattles on: a plate that grows teeth and throws sparks */
             f32 bw = 4.0f + 7.0f * buzz, tw = (f32)(int)(vis->t * 22.0f), k;
             int q, nsp = (int)(buzz * 3.99f) + (amp > 0.05f ? 2 : 0);
@@ -401,7 +443,7 @@ const InstDef inst_twang = {
     "TWANG",
     {255, 196, 60},
     {"DAMP", "PICK", "TONE", "BUZZ"},
-    {"HARP", "NYLON", "TWELVE", "SITAR", "BANJO", "KOTO", "BASS", "BOW"},
+    {"HARP", "NYLON", "TWELVE", "SITAR", "BANJO", "KOTO", "BASS", "BOW", "HOOK"},
     {{25, 35, 45, 0}, 0, {0, 50, 100, 38}, {0, 55, 0, 0}, {14, 3, 22, 50}, {0, 3, 1, 60}, {0, 0, 0}},
     0.3f,
     twang_block, twang_note, twang_render, twang_post, twang_draw,

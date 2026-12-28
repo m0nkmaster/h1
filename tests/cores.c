@@ -92,7 +92,7 @@ static void play(void)
     ni = h1_instrument_count();
     /* every algorithm of every instrument: chords of four, the knobs moved, tails overlapping */
     for (inst = 0; inst < ni; inst++) {
-        for (a = 0; a < 8; a++) {
+        for (a = 0; a < 9 && *h1_algo_name(inst, a); a++) {
             for (f = 0; f < 24; f++) {
                 if (f % 4 == 0)
                     for (k = 0; k < 4; k++) {

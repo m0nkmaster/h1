@@ -31,16 +31,16 @@ knobs and algorithms, the settings pages, loop and step recording, and FAQs.
 | **ORBIT** | space synths | SWEEP, SPIN, SHIMMER, GRAVITY |
 | **KOI** | struck metal and wood: handpan, kalimba, marimba | MALLET, RIPPLE, LINGER, SINK |
 | **HAUNT** | spooky ambient | FOG, DREAD, SHIVER, DEPTH |
-| **TIDE** | analog pad | GLOW, HALO, DRIFT, SURGE |
+| **TIDE** | analog pad; LYRA, its ninth, is a string machine with a choir on HALO | GLOW, HALO, DRIFT, SURGE |
 | **PIP** | chiptune | SHAPE, WOBBLE, ZAP, CRUNCH |
-| **BONK** | drum kit, a drum on every note of the octave | TUNE, DECAY, PUNCH, DIRT |
+| **BONK** | drum kit, a drum on every note of the octave; SLAM, its ninth kit, is a sampled LinnDrum | TUNE, DECAY, PUNCH, DIRT |
 | **URCHIN** | FM | RATIO, DEPTH, FUZZ, TAIL |
-| **TWANG** | plucked strings, from recordings of real ones: harp, guitars, sitar, banjo, koto, bass, and a bowed cello | DAMP, PICK, TONE, BUZZ |
+| **TWANG** | plucked strings, from recordings of real ones: harp, guitars, sitar, banjo, koto, bass, a bowed cello, and HOOK, a picked bass through a chorus | DAMP, PICK, TONE, BUZZ |
 | **LAVA** | wavefolder bass | FOLD, HEAT, LEAN, SUB |
 | **KNOT** | additive bells | BLOOM, RING, TWIST, WARP |
 | **INK** | gliding lead | SLIDE, SHAKE, PRESS, DRY |
 | **BARD** | medieval, from recordings of real instruments: lute, harp, psaltery, gurdy, rebec, shawm, bagpipe, organ, over a drone | DRONE, COURSE, BITE, AGE |
-| **TURBO** | eighties synths, a little tape-warped | CHORUS, TAPE, GLARE, DRIVE |
+| **TURBO** | eighties synths, a little tape-warped; HIT, its ninth, is an orchestra hit | CHORUS, TAPE, GLARE, DRIVE |
 | **TILT** | electronic drum kits, 8-bit first, on a pinball table that is a drum kit: the kick is the flippers, the snare and toms are the bumpers, the crash fires the plunger | TUNE, DECAY, BOUNCE, BITS |
 | **PLUNK** | drum kits of recorded hits: gong, bells, darbuka, congas, timpani, anvil; a steel tongue drum in the grass of a garden in the rain, by a stone lantern | TUNE, DECAY, WIND, STORM |
 
@@ -322,7 +322,7 @@ fm1-browser-simulator, to the guide site.
 
 ## Licence
 
-h1 is [MIT](LICENSE). The recordings BARD, TWANG and PLUNK are built on are public domain (CC0); [docs/SAMPLES.md](docs/SAMPLES.md) credits each one.
+h1 is [MIT](LICENSE). The recordings BARD, TWANG and PLUNK are built on are public domain (CC0); [docs/SAMPLES.md](docs/SAMPLES.md) credits each one. BONK's SLAM is cut from LinnDrum samples that are not CC0: read its part there before you share a build.
 
 The firmware package also contains [fm1-base](https://github.com/charlesvestal/fm1-base) by
 Charles Vestal and [felucca-bsp](https://github.com/hugelton/felucca-bsp), which come from

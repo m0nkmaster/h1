@@ -17,7 +17,7 @@
  */
 #include "internal.h"
 #include "dsp.h"
-#include "plunk_data.h"
+#include "hit.h"
 
 /* ---- sound ------------------------------------------------------------------------------ */
 enum { KICK, RIM, SNARE, CLAP, TOML, TOMM, HAT, TOMH, SHAKE, COW, OHAT, CRASH, NDRUM };
@@ -85,13 +85,9 @@ static void plunk_note(Voice *v, const Blk *b)
         zone = (rng_next(&dice) >> 8) % VZ_N;
         semis = (f32)((int)((rng_next(&dice) >> 8) % 15u) - 7);
     }
-    v->q[0] = 0;                                 /* the next stored sample */
-    v->q[1] = 0;                                 /* the decoder: its value (a signed number in here) */
-    v->q[2] = plunk_zones[zone].idx0;             /* and its step */
+    hit_start(v, &plunk_zones[zone]);
     v->q[3] = zone;
-    v->u[1] = 0;                                 /* how far between two stored samples, in 1/65536 */
     v->u[2] = 0;                                 /* samples since the hit */
-    v->s[0] = v->s[1] = v->s[2] = v->s[3] = 0.0f;        /* the last four decoded */
     v->s[4] = 1.0f;                              /* its dying away */
     v->s[5] = semis + (v->r1 - 0.5f) * 5.0f * K.wind * K.wind;
     v->s[6] = (f32)sl->level * 0.01f;
@@ -111,49 +107,18 @@ static void plunk_render(Voice *v, const Blk *b, f32 *out, int n)
     f32 semis = v->s[5] + K.tune + oct * (K.algo == 4 ? 12.0f : 5.0f) + b->bend + K.wow * K.wind * 0.35f
               + (K.algo == 5 ? -12.0f + 0.25f * K.wow : (K.algo == 6 ? 14.0f : 0.0f));
     f32 ratio = exp2fx(clampf(semis * (1.0f / 12.0f), -4.0f, 3.0f));
-    uint32_t inc = (uint32_t)(ratio * (f32)z->rate * b->isr * 65536.0f), frac = v->u[1] & 0xFFFFu, idx = v->q[0];
-    uint32_t len = z->len, loop = z->loop;
-    int32_t pred = (int32_t)v->q[1];
-    uint32_t step = v->q[2] > 88u ? 88u : v->q[2];
+    uint32_t inc = hit_inc(z, ratio, b->isr);
     f32 dec = K.dec * v->s[7] * (K.algo == 6 ? 0.45f : (K.algo == 5 ? 1.6f : 1.0f));
     f32 kd = 1.0f - onepole_k(maxf(z->tau * dec, 0.004f), b->sr), env = v->s[4];
-    f32 a = v->s[0], bb = v->s[1], c = v->s[2], e = v->s[3], gain = z->gain * v->s[6];
+    f32 gain = z->gain * v->s[6];
     f32 sp = v->s[10], ksp = 1.0f - onepole_k(0.012f + 0.05f * K.storm, b->sr), splash = K.storm * K.storm * 0.5f;
     f32 drive = 1.0f + 3.0f * K.storm, dull = v->s[11], kdull = K.algo == 5 ? 0.22f : 1.0f;
     Svf fs;
-    if (inc > (6u << 16))
-        inc = 6u << 16;
-    if (pred > 32767 || pred < -32768)
-        pred = 0;
+    HitR h;
+    hit_open(&h, v);
     svf_set(&fs, 5200.0f + 2500.0f * v->r2, 0.9f, b->isr);
     for (i = 0; i < n; i++) {
-        f32 t, x;
-        frac += inc;
-        while (frac >= 65536u) {                 /* take up the next stored sample (six at most) */
-            frac -= 65536u;
-            a = bb;
-            bb = c;
-            c = e;
-            if (idx >= len && loop < len) {      /* a ringing hit goes round, the decoder as it was there */
-                idx = loop;
-                pred = z->lpred;
-                step = z->lidx > 88u ? 88u : z->lidx;
-            }
-            if (idx < len) {
-                uint32_t nib = (d[idx >> 1] >> ((idx & 1u) << 2)) & 15u, sz = plunk_steps[step];
-                int32_t q = (int32_t)(sz >> 3);
-                if (nib & 4u) q += (int32_t)sz;
-                if (nib & 2u) q += (int32_t)(sz >> 1);
-                if (nib & 1u) q += (int32_t)(sz >> 2);
-                pred = iclamp(nib & 8u ? pred - q : pred + q, -32768, 32767);
-                step = (uint32_t)iclamp((int32_t)step + ((nib & 4u) ? (int32_t)((nib & 3u) * 2u + 2u) : -1), 0, 88);
-                idx++;
-                e = (f32)pred * (1.0f / 32768.0f);
-            } else
-                e = 0.0f;
-        }
-        t = (f32)frac * (1.0f / 65536.0f);
-        x = bb + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * bb + 4.0f * c - e + t * (3.0f * (bb - c) + e - a)));
+        f32 x = hit_next(&h, z, d, inc);
         x *= env * gain;
         env *= kd;
         if (splash > 0.002f && sp > 0.001f) {    /* STORM: the water it lands in */
@@ -165,8 +130,8 @@ static void plunk_render(Voice *v, const Blk *b, f32 *out, int n)
         dull += kdull * (x - dull);              /* TAPE: the top is gone */
         out[i] = softclip(dull * drive) * (1.0f / (0.6f + 0.4f * drive));
     }
-    v->u[1] = frac; v->q[0] = idx; v->q[1] = (uint32_t)pred; v->q[2] = step;
-    v->s[0] = a; v->s[1] = bb; v->s[2] = c; v->s[3] = e; v->s[4] = env; v->s[10] = sp; v->s[11] = dull;
+    hit_close(&h, v);
+    v->s[4] = env; v->s[10] = sp; v->s[11] = dull;
 }
 
 /* ---- picture ---------------------------------------------------------------------------- */

@@ -36,6 +36,8 @@ static inline f32 blep(f32 t, f32 dt)
     return 0.0f;
 }
 static inline f32 saw_bl(f32 ph, f32 dt) { return 2.0f * ph - 1.0f - blep(ph, dt); }
+/* n samples of several saws added up: each one's phase, its step and its level (synth.c: kept once, for size) */
+void saws_bl(f32 *out, int n, f32 *ph, const f32 *d, const f32 *level, int count);
 static inline f32 pulse_bl(f32 ph, f32 dt, f32 duty)
 {
     f32 p2 = ph + 1.0f - duty;

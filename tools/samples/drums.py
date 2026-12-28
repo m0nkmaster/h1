@@ -3,6 +3,10 @@
 sources.DRUMS. (docs/SAMPLES.md's part on them is written by build.py, from the same list.)
 
     python3 tools/samples/drums.py [--preview]
+    python3 tools/samples/drums.py --slam DIR [--preview]
+
+The second cuts BONK's SLAM instead (core/slam_data.c and .h) from a folder of LinnDrum samples of your own, the
+files sources.SLAM names. They are not in the repository and not CC0: see docs/SAMPLES.md.
 
 Needs ffmpeg, numpy and scipy. Each hit is one recording: trimmed to its start, brought down to the rate
 its top allows, and kept for a tenth of a second or so. Its own dying away is taken out of it first (the
@@ -18,6 +22,7 @@ import os
 import subprocess
 import sys
 import urllib.parse
+import wave
 
 import numpy as np
 from scipy import signal
@@ -66,6 +71,10 @@ def adpcm(x, idx0, loop=None):
 
 
 def load(url):
+    if os.path.isabs(url):                      # a file of one's own: 44.1 kHz, 16 bits, mono
+        with wave.open(url) as w:
+            assert w.getparams()[:3] == (1, 2, 44100), "%s: 44.1 kHz, 16 bits, mono wanted" % url
+            return np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768.0
     import build
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", build.fetch(url), "-ac", "1", "-ar", "44100", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
@@ -143,9 +152,10 @@ def c_bytes(b, per=32):
     return "\n".join("    " + ",".join(str(int(v)) for v in b[i:i + per]) + "," for i in range(0, len(b), per))
 
 
-def main():
+def cut(hits, who):
+    """Every hit cut, and all their bytes."""
     zones, blob, off = [], [], 0
-    for name, what, opt, src in sources.DRUMS:
+    for name, what, opt, src in hits:
         z = make(name, what, opt, src)
         z["off"] = off
         off += len(z["data"])
@@ -155,8 +165,38 @@ def main():
               f"gain {z['gain']:.2f}  snr {z['snr']:.1f} dB")
         if "--preview" in sys.argv:
             import build
-            build.write_wav(os.path.join(PREVIEW, f"PLUNK_{name}.wav"), z["dec"] * 0.9, z["rate"])
-    blob = np.concatenate(blob)
+            build.write_wav(os.path.join(PREVIEW, f"{who}_{name}.wav"), z["dec"] * 0.9, z["rate"])
+    return zones, np.concatenate(blob)
+
+
+def write_zones(f, table, zones):
+    f.write("/* offset, length, loop start, rate, the decoder at loop, its first step and its step at loop, tau, gain */\n")
+    f.write(f"const PlunkZone {table} = {{\n")
+    for z in zones:
+        f.write(f"    {{{z['off']}u, {z['n']}, {z['loop']}, {z['rate']}, {z['lpred']}, {z['idx0']}, {z['lidx']}, "
+                f"{z['tau']:.4f}f, {z['gain']:.3f}f}},    /* {z['name']} */\n")
+    f.write("};\n\n")
+
+
+def slam(folder):
+    zones, blob = cut([(name, what, opt, ("", os.path.join(os.path.abspath(folder), fn))) for name, what, opt, fn in sources.SLAM], "SLAM")
+    with open(os.path.join(ROOT, "core", "slam_data.h"), "w") as f:
+        f.write("/* h1 - BONK SLAM's hits. Written by tools/samples/drums.py --slam: do not edit. */\n#pragma once\n#include \"plunk_data.h\"\n\nenum {\n")
+        for z in zones:
+            f.write(f"    SL_{z['name']},{' ' * (11 - len(z['name']))}/* {z['what']} */\n")
+        f.write("    SL_N\n};\n\nextern const PlunkZone slam_zones[SL_N];\nextern const uint8_t slam_data[];\n")
+    with open(os.path.join(ROOT, "core", "slam_data.c"), "w") as f:
+        f.write("/* h1 - BONK SLAM's hits, cut down from LinnDrum samples. Written by tools/samples/drums.py --slam: do not\n"
+                " * edit. NOT CC0, unlike the other recordings: docs/SAMPLES.md. */\n#include \"slam_data.h\"\n\n")
+        write_zones(f, "slam_zones[SL_N]", zones)
+        f.write(f"const uint8_t slam_data[{len(blob)}] = {{\n" + c_bytes(blob) + "\n};\n")
+    print(f"{len(zones)} hits, {len(blob)} bytes")
+
+
+def main():
+    if "--slam" in sys.argv:
+        return slam(sys.argv[sys.argv.index("--slam") + 1])
+    zones, blob = cut(sources.DRUMS, "PLUNK")
     with open(os.path.join(ROOT, "core", "plunk_data.h"), "w") as f:
         f.write("/* h1 - PLUNK's hits. Written by tools/samples/drums.py: do not edit. */\n#pragma once\n#include <stdint.h>\n\nenum {\n")
         for z in zones:
@@ -179,15 +219,23 @@ def main():
         f.write("const uint16_t plunk_steps[89] = {\n")
         for i in range(0, 89, 16):
             f.write("    " + " ".join(f"{v}," for v in STEPS[i:i + 16]) + "\n")
-        f.write("};\n\n/* offset, length, loop start, rate, the decoder at loop, its first step and its step at loop, tau, gain */\n")
-        f.write("const PlunkZone plunk_zones[VZ_N] = {\n")
-        for z in zones:
-            f.write(f"    {{{z['off']}u, {z['n']}, {z['loop']}, {z['rate']}, {z['lpred']}, {z['idx0']}, {z['lidx']}, "
-                    f"{z['tau']:.4f}f, {z['gain']:.3f}f}},    /* {z['name']} */\n")
-        f.write(f"}};\n\nconst uint8_t plunk_data[{len(blob)}] = {{\n")
+        f.write("};\n\n")
+        write_zones(f, "plunk_zones[VZ_N]", zones)
+        f.write(f"const uint8_t plunk_data[{len(blob)}] = {{\n")
         f.write(c_bytes(blob))
         f.write("\n};\n")
     print(f"{len(zones)} hits, {len(blob)} bytes")
+
+
+SLAM_DOC = """
+## BONK SLAM's hits
+
+**These are not CC0.** SLAM is cut from a set of LinnDrum samples credited to majortom@muc.de. Their notes give no
+licence, and the sounds are Linn's own recordings. Settle that, or take SLAM out, before a build or this source is
+shared. The files are not fetched: `tools/samples/drums.py --slam DIR` cuts them from a folder of your own
+(`sources.SLAM` names them) into `core/slam_data.c`, the same way as PLUNK's: 10 hits, 14,762 bytes. The three
+toms are one recording at three speeds.
+"""
 
 
 def doc():
@@ -205,7 +253,7 @@ def doc():
             "Community Sample Library (CC0 1.0, credited above). `tools/samples/drums.py` cuts them from\n"
             f"`sources.DRUMS` into `core/plunk_data.c`: {len(rows)} hits, about {total:,} bytes, 4-bit ADPCM at the rate\n"
             "each one's top allows. A ringing hit keeps its start and a short stretch that repeats.\n\n"
-            "| Hit | What it is | Kept | Recording |\n|---|---|---|---|\n" + "".join(rows))
+            "| Hit | What it is | Kept | Recording |\n|---|---|---|---|\n" + "".join(rows) + SLAM_DOC)
 
 
 if __name__ == "__main__":

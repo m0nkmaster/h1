@@ -214,3 +214,18 @@ DRUMS = [
     ("MBIRA", "a kalimba tine", dict(rate=16000, ms=60, loop_ms=16, ring=1.0, f0=498.0), perc("Idiophones/Plucked Idiophones/Kalimba, Kenya", "Mbira6_Normal_MainSpirit_B3_k12_vl3_rr2")),
     ("CHIME", "a hand chime", dict(rate=16000, ms=50, loop_ms=18, ring=2.0, f0=880.2), perc(_ID + "Hand Chimes", "sus_A4_r01_main")),
 ]
+
+# BONK's SLAM: a LinnDrum. (name, what it is, how it is cut, the file in the folder given to drums.py --slam.)
+# Not CC0 and not fetched: docs/SAMPLES.md.
+SLAM = [
+    ("KICK", "the bass drum", dict(rate=11025, ms=130), "1a kick.wav"),
+    ("STICK", "the sidestick", dict(rate=16000, ms=90), "9a sst.wav"),
+    ("SNARE", "the snare", dict(rate=22050, ms=135), "2a sd.wav"),
+    ("CLAP", "the hand clap", dict(rate=16000, ms=130), "7a clap.wav"),
+    ("TOM", "the tom: all three, as in the machine, are this one at another speed", dict(rate=11025, ms=340), "6a tom.wav"),
+    ("HAT", "the closed hi-hat", dict(rate=32000, ms=105), "3a chh.wav"),
+    ("CABASA", "the cabasa", dict(rate=22050, ms=70), "7c cabasa.wav"),
+    ("COWBELL", "the cowbell", dict(rate=11025, ms=110), "7b cowb.wav"),
+    ("OPEN", "the open hi-hat", dict(rate=32000, ms=100, loop_ms=60, ring=1.1), "4a ohh.wav"),
+    ("CRASH", "the crash", dict(rate=22050, ms=170, loop_ms=130, ring=3.0), "5a crash.wav"),
+]

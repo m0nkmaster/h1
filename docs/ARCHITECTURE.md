@@ -10,6 +10,8 @@ core/        the whole firmware: portable C99, single-precision float, no libc, 
   inst_*.c     one file per instrument: its sound and its picture, side by side
   smp.c        plays the recordings BARD and TWANG are built on (smp_data.c, written by tools/samples)
   plunk_data.c  PLUNK's recorded hits (written by tools/samples/drums.py; inst_plunk.c plays them)
+  slam_data.c  BONK SLAM's recorded hits (drums.py --slam; not CC0, docs/SAMPLES.md)
+  hit.h        the player both of them use
   str.h        the string those recordings' plucks are fed into
 port/rfm1/   the core as an .rfm1 (WebAssembly behind the fm1core ABI) for the FM-1 browser simulator
 port/host/   a script runner that writes images and WAVs: where art is tuned and tests run
@@ -96,7 +98,7 @@ rate and never snaps.
 
 ## An instrument
 
-One `InstDef`: a name, an ink colour, four knob names, eight algorithm names, defaults, and five
+One `InstDef`: a name, an ink colour, four knob names, eight algorithm names (or nine), defaults, and five
 functions: `block` (once per 32 frames), `note`, `render` (one voice), an optional `post` (the
 mix), and `draw`. Adding an instrument is one new file, one line in the table and `NINST` plus one.
 
@@ -242,6 +244,8 @@ or so. The hit's own dying away is divided out before it is stored and the playe
 longer or shorter with DECAY; a ringing hit (gong, bells, cymbal) keeps a short stretch that repeats
 while the player lets it fade. Five kits are picks and tunings from that pool, and three more are
 treatments of it (slowed, small, shuffled): eight separate sampled kits would not have fitted the flash.
+
+BONK's ninth kit, SLAM, is ten LinnDrum hits stored the same way (14.4 KB) and played by the same `core/hit.h`.
 
 ## RAM and flash on the device
 

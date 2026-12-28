@@ -240,3 +240,11 @@ each one's top allows. A ringing hit keeps its start and a short stretch that re
 | `VZ_GLOCK` | a glockenspiel bar | 22.05 kHz, 55 ms | [glock_loud_C5_01.wav](https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Glockenspiel/glock_loud_C5_01.wav) |
 | `VZ_MBIRA` | a kalimba tine | 16 kHz, 76 ms | [Mbira6_Normal_MainSpirit_B3_k12_vl3_rr2.wav](https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Plucked%20Idiophones/Kalimba%2C%20Kenya/Mbira6_Normal_MainSpirit_B3_k12_vl3_rr2.wav) |
 | `VZ_CHIME` | a hand chime | 16 kHz, 68 ms | [sus_A4_r01_main.wav](https://raw.githubusercontent.com/sgossner/VCSL/master/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_A4_r01_main.wav) |
+
+## BONK SLAM's hits
+
+**These are not CC0.** SLAM is cut from a set of LinnDrum samples credited to majortom@muc.de. Their notes give no
+licence, and the sounds are Linn's own recordings. Settle that, or take SLAM out, before a build or this source is
+shared. The files are not fetched: `tools/samples/drums.py --slam DIR` cuts them from a folder of your own
+(`sources.SLAM` names them) into `core/slam_data.c`, the same way as PLUNK's: 10 hits, 14,762 bytes. The three
+toms are one recording at three speeds.

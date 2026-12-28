@@ -2,8 +2,12 @@
  * (an instrument and its algorithm, what a recorded note remembers) is counted, not packed in bits, the
  * state is version 9 and a loop saved is version 2. Run by tests/run_tests.sh: the core alone.
  *
- *   ALGORITHM     LAVA turns through nine, every other instrument through eight
+ *   ALGORITHM     LAVA, BONK, TIDE, TWANG and TURBO turn through nine, every other instrument through eight
  *   HOOVER        sounds, about as loud as LAVA's other algorithms
+ *   SLAM          BONK's ninth: every drum sounds, about as loud as BONK's other kits, and the closed hat stops the open
+ *   LYRA          TIDE's ninth: as loud as the rest, HALO brings up the choir
+ *   HOOK          TWANG's ninth: as loud as the rest, and it rings on
+ *   HIT           TURBO's ninth: as loud as the rest, struck once and over while the key is still down
  *   version 8     a 0.2.2 state loads: its knobs, its steps' and layers' parts read the old way
  *   slots         a version 9 state saved with fewer instruments: the ones after come up as new
  *   loop v1       a 0.2.2 loop loads, its notes' parts read the old way
@@ -17,6 +21,11 @@
 
 #define OLD_PART(inst, algo) ((uint8_t)(0x80u | ((uint32_t)(inst) << 3) | ((uint32_t)(algo) & 7u)))
 #define LAVA 9
+#define BONK 6
+#define TIDE 4
+#define TWANG 8
+#define TURBO 13
+#define KEY_C 7                                  /* the key a kit's kick is on (key 0 is an F) */
 
 static uint32_t ms;
 static int fails, checks;
@@ -42,11 +51,11 @@ static void go(int msec)
 static void tap(int b) { h1_button(b, 1); go(40); h1_button(b, 0); go(40); }
 static void to(int inst, int algo) { h1_control_set(H1_ENC_PRESET, inst); h1_control_set(H1_ENC_ALGO, algo); }
 
-static double phrase(int algo)                   /* the same notes on one of LAVA's algorithms: how loud */
+static double phrase(int inst, int algo)         /* the same notes on one of an instrument's algorithms: how loud */
 {
     int k;
     h1_init(44100);
-    to(LAVA, algo);
+    to(inst, algo);
     go(200);
     energy = 0.0;
     peak = 0;
@@ -56,6 +65,55 @@ static double phrase(int algo)                   /* the same notes on one of LAV
         h1_key(5 + k * 3, 0);
         go(80);
     }
+    return energy;
+}
+
+static double open_hat(int then_closed)          /* what is left of SLAM's open hat 200 ms on, the closed one hit or not */
+{
+    h1_init(44100);
+    to(BONK, 8);
+    go(200);
+    h1_key(KEY_C + 10, 1);
+    go(40);
+    if (then_closed)
+        h1_key(KEY_C + 6, 1);
+    go(200);
+    energy = 0.0;
+    go(100);
+    h1_key(KEY_C + 10, 0);
+    h1_key(KEY_C + 6, 0);
+    return energy;
+}
+
+/* an instrument's ninth is there, heard, and within 3 dB of the range of its other eight */
+static void ninth(int inst, const char *name)
+{
+    double e, lo = 1e300, hi = 0.0;
+    int a;
+    CHECK(NALGOS(inst) == 9 && !strcmp(insts[inst]->algo[8], name), name);
+    for (a = 0; a < 8; a++) {
+        e = phrase(inst, a);
+        if (e < lo) lo = e;
+        if (e > hi) hi = e;
+    }
+    e = phrase(inst, 8);
+    printf("ninth: %s %.2f of the quietest, %.2f of the loudest\n", name, e / lo, e / hi);
+    CHECK(peak > 400000, "it is heard");
+    CHECK(e > lo * 0.5 && e < hi * 2.0, "and sits among the others, within 3 dB of their range");
+}
+
+static double held(int inst, int knob, int v, int from, int ms_n)       /* a key held on the ninth: the energy of ms_n, from ms on */
+{
+    h1_init(44100);
+    to(inst, 8);
+    if (knob >= 0)
+        h1_midi(0xB0, (uint8_t)(20 + knob), (uint8_t)v);
+    go(300);
+    h1_key(12, 1);
+    go(from);
+    energy = 0.0;
+    go(ms_n);
+    h1_key(12, 0);
     return energy;
 }
 
@@ -72,7 +130,7 @@ int main(void)
     h1_init(44100);
     CHECK(NALGOS(LAVA) == 9 && !strcmp(insts[LAVA]->algo[8], "HOOVER"), "LAVA has nine algorithms, the ninth HOOVER");
     for (i = 0; i < NINST; i++)
-        if (i != LAVA)
+        if (i != LAVA && i != BONK && i != TIDE && i != TWANG && i != TURBO)
             CHECK(NALGOS(i) == 8, "every other instrument has eight");
     to(LAVA, 7);
     h1_encoder(H1_ENC_ALGO, 1);
@@ -90,7 +148,7 @@ int main(void)
 
     /* ---- HOOVER sounds, as loud as the rest ---- */
     for (a = 0; a < NALGO; a++) {
-        e[a] = phrase(a);
+        e[a] = phrase(LAVA, a);
         if (a == 8)
             continue;
         if (e[a] < lo) lo = e[a];
@@ -98,6 +156,37 @@ int main(void)
     }
     CHECK(peak > 400000, "HOOVER is heard");
     CHECK(e[8] > lo * 0.5 && e[8] < hi * 2.0, "and sits among LAVA's others, within 3 dB of their range");
+
+    /* ---- SLAM, BONK's ninth ---- */
+    CHECK(NALGOS(BONK) == 9 && !strcmp(insts[BONK]->algo[8], "SLAM"), "BONK has nine algorithms, the ninth SLAM");
+    lo = 1e300, hi = 0.0;
+    for (a = 0; a < NALGO; a++) {
+        e[a] = phrase(BONK, a);
+        if (a == 8)
+            continue;
+        if (e[a] < lo) lo = e[a];
+        if (e[a] > hi) hi = e[a];
+    }
+    CHECK(e[8] > lo * 0.5 && e[8] < hi * 2.0, "SLAM sits among BONK's others, within 3 dB of their range");
+    for (i = 0; i < 12; i++) {
+        h1_init(44100);
+        to(BONK, 8);
+        go(200);
+        peak = 0;
+        h1_key(KEY_C + i, 1);
+        go(100);
+        h1_key(KEY_C + i, 0);
+        CHECK(peak > 200000, "every drum of SLAM is heard");
+    }
+    CHECK(open_hat(1) < 0.1 * open_hat(0), "SLAM's closed hat stops the open one");
+
+    /* ---- LYRA, HOOK and HIT, the ninths of TIDE, TWANG and TURBO ---- */
+    ninth(TIDE, "LYRA");
+    ninth(TWANG, "HOOK");
+    ninth(TURBO, "HIT");
+    CHECK(held(TIDE, 1, 127, 1500, 500) > 0.2 * held(TIDE, 1, 0, 1500, 500), "LYRA's choir is heard with HALO right up");
+    CHECK(held(TURBO, -1, 0, 1800, 200) < 0.01 * held(TURBO, -1, 0, 0, 200), "HIT is over while its key is still down");
+    CHECK(held(TWANG, -1, 0, 400, 200) > 0.02 * held(TWANG, -1, 0, 0, 200), "HOOK rings on");
 
     /* ---- a version 8 state (0.2.2): fourteen instruments of eight algorithms, its parts in bits ---- */
     h1_init(44100);

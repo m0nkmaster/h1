@@ -10,7 +10,7 @@
 #define NSTEP 64                 /* the step sequencer's pattern, at most */
 #define NSNOTE 8                 /* notes a step holds, at most */
 #define NINST 16
-#define NALGO 9                  /* algorithms an instrument may have: eight each, and LAVA a ninth (HOOVER) */
+#define NALGO 9                  /* algorithms an instrument may have: eight each, and a ninth for LAVA (HOOVER), BONK (SLAM), TIDE (LYRA), TWANG (HOOK) and TURBO (HIT) */
 #define NLAYER 16                /* recorded layers, each with its own settings */
 #define NLEV 2048                /* the loop's events, a note-on and a note-off a note, across every layer */
 #define CTRL 32                  /* frames per control block: envelopes, LFO, coefficients */
@@ -184,7 +184,7 @@ extern H1State st;
 
 #ifdef __clang__
 #define SMALL __attribute__((minsize))           /* a picture's own code built small: its time goes in the primitives */
-#define APART __attribute__((minsize, noinline)) /* and kept out of a caller that is built for speed */
+#define APART __attribute__((minsize, noinline)) /* and kept out of a caller that is built for speed (LYRA and HIT too: flash is short) */
 #else
 #define SMALL
 #define APART
