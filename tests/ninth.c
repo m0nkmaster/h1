@@ -142,8 +142,8 @@ int main(void)
     CHECK(h1_algorithm() == 0, "on another instrument it goes round after the eighth");
     h1_control_set(H1_ENC_ALGO, 8);
     CHECK(h1_algorithm() == 7, "and cannot be set to a ninth");
-    CHECK(1u + 15u * NALGO + 8u <= 255u && PART_INST(PART(13, 8)) == 13 && PART_ALGO(PART(13, 8)) == 8 && !PART_SOME(0),
-          "a part fits sixteen instruments of nine in a byte, and 0 is none");
+    CHECK(PART_INST(PART(16, 7)) == 16 && PART_ALGO(PART(16, 7)) == 7 && !PART_SOME(0),
+          "a part fits seventeen instruments of nine in a byte, and 0 is none");
     CHECK(!part_ok(PART(2, 8)) && part_ok(PART(LAVA, 8)), "a ninth algorithm is a part only where there is one");
 
     /* ---- HOOVER sounds, as loud as the rest ---- */
@@ -265,7 +265,7 @@ int main(void)
     tap(H1_BTN_PLAY);
     go(100);
     p = (const uint8_t *)h1_state(&size);
-    CHECK(size == sizeof(H1State), "the state is version 9's size");
+    CHECK(size == sizeof(H1State), "the state is the current size");
     memcpy(blob, p, size);
     p = (const uint8_t *)h1_loop(&lsize);
     memcpy(lblob, p, lsize);
@@ -291,9 +291,16 @@ int main(void)
     h1_midi(0xB0, 21, 0);
     to(11, 4);
     h1_midi(0xB0, 22, 0);
-    memcpy(blob, h1_state(&size), size);
+    H1V9 old = {0};
+    old.magic = H1_MAGIC;
+    old.version = 9;
+    old.ninst = 12;
+    old.inst = 11;
+    memcpy(old.ip, st.ip, sizeof old.ip);
+    memcpy(old.knob, st.knob, sizeof old.knob);
+    size = sizeof old;
+    memcpy(blob, &old, size);
     CHECK(size == 3344u, "a version 9 state is 3344 bytes");
-    ((H1State *)(void *)blob)->ninst = 12;
     h1_init(44100);
     CHECK(h1_state_load(blob, size) == 0, "it loads");
     CHECK(st.knob[11][4][2] == 0 && h1_instrument() == 11 && h1_algorithm() == 4, "the twelve as saved");

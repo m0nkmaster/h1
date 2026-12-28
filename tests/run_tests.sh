@@ -94,3 +94,7 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lines
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     $(ls core/*.c | grep -v core/synth.c) tests/voices.c -o build/h1voices -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1voices
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/moth.c -o build/h1moth -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1moth
+python3 -c 'from tools.h1_loop_mid import part_name; assert [part_name(p) for p in (90, 143, 145, 152)] == ["LAVA 9", "PLUNK 8", "MOTH 1", "MOTH 8"]'
