@@ -1,6 +1,6 @@
 # h1 (or handy-1)
 
-Custom firmware for the M-VAVE FM-1. Seventeen instruments with dynamic visuals. Eight algorithms each (nine on LAVA)
+Custom firmware for the M-VAVE FM-1. Seventeen instruments with dynamic visuals. Eight algorithms each (nine on LAVA, BONK, TIDE, TWANG and TURBO)
 and four live knobs, plus a loop recorder, a step sequencer, an arpeggiator and a metronome. 
 Works on both the original flash chip and the newer UC25HQ80. Uses fm1-base.
 

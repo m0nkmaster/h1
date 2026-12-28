@@ -231,7 +231,7 @@ static APART void lyra(f32 mx, f32 my, f32 a, f32 t)
     star(mx, my, 11.0f + 5.0f * lev, a);
 }
 
-static void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
+static SMALL void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
 {
     f32 glow = vis->k[0], halo = vis->k[1], t = vis->t, r = 29.0f + 4.0f * lev;
     int i, j;
@@ -344,7 +344,7 @@ static void sky(int algo, f32 a, const Vis *vis, f32 mx, f32 my, f32 H)
     }
 }
 
-static void tide_draw(const Vis *vis)
+static SMALL void tide_draw(const Vis *vis)
 {
     f32 dt = vis->dt, t = vis->t, glow = vis->k[0], drift = vis->k[2], surge = vis->k[3], mt = smooth01(vis->algo_t);
     f32 H, mx = 152.0f, my, big, ab, want[NVOICE] = {0};

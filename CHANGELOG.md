@@ -4,6 +4,8 @@
 
 - BONK has a ninth kit, **SLAM**: a sampled LinnDrum. PUNCH is how hard each hit lands, and the closed hat stops the
   open one. (Its samples are not CC0: docs/SAMPLES.md.)
+- **MOTH**, the seventeenth instrument: an airy pad that morphs, and a moth whose wings the knobs shape. The saved
+  state is version 10: it reads the older ones, but an older h1 starts afresh on one saved by this.
 - Three sounds for eighties synth-pop and electro, each a ninth algorithm:
   - TIDE **LYRA**, a string machine. DRIFT is how far its ensemble pulls, HALO brings up a choir and GLOW opens the
     choir's mouth, OO to AH.
