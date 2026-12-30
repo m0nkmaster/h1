@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fourteen more ARP MODEs: DNUP, IN, OUT, THUMB, PINKY, LEAP, TWICE, OCTS, DUO, OOMPA, WALK, SHUF, GALOP and TRES.
+  The one called CHORD is now **PULSE**, so it is not taken for the CHORD page.
+- Four more SCALEs on the KEYS page: MIXO (Mixolydian), LYDIAN, PHRYG (Phrygian) and HMINOR (harmonic minor).
 - BONK has a ninth kit, **SLAM**: a sampled LinnDrum. PUNCH is how hard each hit lands, and the closed hat stops the
   open one. (Its samples are not CC0: docs/SAMPLES.md.)
 - **MOTH**, the seventeenth instrument: an airy pad that morphs, and a moth whose wings the knobs shape. The saved
@@ -11,6 +14,11 @@
     choir's mouth, OO to AH.
   - TWANG **HOOK**, a bass picked hard and played as a lead, through a chorus.
   - TURBO **HIT**, an orchestra hit: one key is a whole minor chord, struck once.
+- **CHORD**: one key plays a chord. Hold ARP for its page: STYLE (BLOCK, or a strum UP, DOWN, ALT or RAND), TYPE
+  (from the scale, one of twelve, or HAND: the lowest seven keys pick it as you play), VOICING and SPEED (in ms, or
+  synced to TEMPO). STYLE also has UP2, HARP and SLOP, and the ARP's MODEs, which keep playing while the key is
+  down. Each instrument has its own, and it is CHORD or ARP, not both. The ARP page now opens as ARP is let go, as
+  GLO's and SEQ's do.
 - Twelve voices instead of eight. TWANG and BARD share eight of them. When the sound needs more time than there is,
   fewer sound at once, as before.
 - With every voice in use, a new note takes over the quietest note that was let go, not the oldest.
